@@ -1,7 +1,9 @@
 
 <!DOCTYPE html>
 <html lang="vi">
-<head>
+<head><link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#125b3c">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>XÓM SỐ - NAM ĐÀN</title>
@@ -175,6 +177,12 @@ r.hidden=!r.textContent.toLowerCase().includes(q))
 }
 $("village").onchange=()=>{editId=null;render()};
 render();
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./service-worker.js")
+    .catch(console.error);
+}
 </script>
 </body>
 </html>
