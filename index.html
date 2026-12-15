@@ -40,22 +40,17 @@ label{font-weight:bold}
 <div>UBND XÃ NAM ĐÀN - TỈNH NGHỆ AN</div>
 <h1>XÓM SỐ</h1>
 <div>Quản lý dân cư và điều hành xóm</div>
-<p>PHIÊN BẢN THỬ NGHIỆM 1.0</p>
+<p>PHIÊN BẢN THỬ NGHIỆM 1.1</p>
 </header>
-<main>
+<main><p><strong>Chỉ dùng dữ liệu giả lập – chưa được phê duyệt lưu dữ liệu dân cư thật.</strong></p><div id="login" class="card"><h2>Đăng nhập</h2><form id="loginForm"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Mật khẩu</label><input name="password" type="password" required autocomplete="current-password"><button>Đăng nhập</button></form></div><p id="status" role="status"></p><section id="app" hidden><div class="card"><span id="account"></span> <button onclick="logout()">Đăng xuất</button></div>
 <label>Chọn địa bàn quản lý</label>
 <select id="village" onchange="render()"></select>
 <nav id="menu"></nav>
 <div id="content"></div>
-<p><small>Chỉ sử dụng dữ liệu giả lập. Dữ liệu lưu trên trình duyệt, chưa đồng bộ và chưa có phân quyền.</small></p>
-</main>
+<p><small>Hộ gia đình và nhân khẩu đồng bộ trực tuyến. Các phân hệ khác chưa có bảng dữ liệu, tạm khóa nhập liệu.</small></p>
+</section></main>
 <script>
-const villages=[
-"Nam Thái","Hồng Thái","Long Sơn",
-"Nam Hưng","Nam Nghĩa","Long Bình",
-"Quyết Tiến","Nam Thanh","Thanh Sơn",
-"Thanh Thủy","Đô Thành"
-];
+let villages=[], villageRows=[], profile=null;
 const modules=[
 "Tổng quan","Hộ gia đình","Nhân khẩu",
 "Đất đai","Biến động dân cư","Nông nghiệp",
@@ -69,22 +64,16 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,
 c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 '"':"&quot;","'":"&#39;"}[c]));
-let db={};
-try{db=JSON.parse(localStorage.getItem("xomso_demo")||"{}")}catch(e){}
-villages.forEach(v=>{
-if(!db[v])db[v]={homes:[],people:[],land:[],records:{}};
-});
-let page="Tổng quan",editId=null;
-$("village").innerHTML=villages.map(v=>
-`<option>${v}</option>`).join("");
-$("menu").innerHTML=modules.map((m,i)=>
-`<button onclick="go(${i})">${m}</button>`).join("");
-function go(i){page=modules[i];editId=null;render()}
+let db={}, page="Tổng quan",editId=null, busy=false;
+const status=t=>$("status").textContent=t;
+function go(i){if(busy)return;page=modules[i];editId=null;render()}
 function current(){return db[$("village").value]}
-function save(){
-try{localStorage.setItem("xomso_demo",JSON.stringify(db))}
-catch(e){alert("Không lưu được dữ liệu trên trình duyệt.")}
-}
+async function all(table,filter){let rows=[];for(let offset=0;;offset+=500){let q=supabaseClient.from(table).select('*').order('id').range(offset,offset+499);if(filter)q=filter(q);let {data,error}=await q;if(error)throw error;rows.push(...data);if(data.length<500)return rows;}}
+async function load(){let v=await all('villages');v=v.filter(x=>profile.role==='admin'||String(x.id)===String(profile.village_id));villageRows=v;villages=v.map(x=>x.name);let next={};for(const x of v){let h=await all('households',q=>q.eq('village_id',x.id));let p=[];for(let i=0;i<h.length;i+=100){let ids=h.slice(i,i+100).map(z=>z.id);p.push(...await all('people',q=>q.in('household_id',ids)));}next[x.name]={homes:h.map(z=>({id:String(z.id),name:z.head_name,address:z.address,type:z.household_type,code:z.household_code,phone:z.phone,notes:z.notes})),people:p.map(z=>({id:String(z.id),home:String(z.household_id),name:z.full_name,sex:z.gender,birth:z.birth_date,year:z.birth_date?Number(z.birth_date.slice(0,4)):null,job:z.occupation,relationship:z.relationship,residence:z.residence_status,notes:z.notes})),land:[],records:{}};}let old=$("village").value;db=next;$("village").innerHTML=villages.map(n=>`<option>${esc(n)}</option>`).join('');if(villages.includes(old))$("village").value=old;if(!villages.length)throw Error('Chưa được cấp địa bàn');}
+async function start(){try{let {data,error}=await supabaseClient.auth.getUser();if(error||!data.user)return;let r=await supabaseClient.from('profiles').select('full_name,role,active,village_id').eq('id',data.user.id).single();if(r.error||!r.data.active)throw Error('Tài khoản chưa được cấp quyền hoặc đã khóa');profile=r.data;await load();$("account").textContent=profile.full_name+' – '+(profile.role==='admin'?'Quản trị xã':'Cấp xóm');$("menu").innerHTML=modules.map((m,i)=>`<button onclick="go(${i})">${m}</button>`).join('');$("login").hidden=true;$("app").hidden=false;render();status('Đã tải dữ liệu trực tuyến');}catch(e){status(e.message);await logout(false);}}
+async function logout(clear=true){$("app").hidden=true;$("content").innerHTML='';$("login").hidden=false;db={};profile=null;await supabaseClient.auth.signOut();if(clear)status('Đã đăng xuất');}
+$("loginForm").onsubmit=async e=>{e.preventDefault();let f=e.target,b=f.querySelector('button');b.disabled=true;try{let {error}=await supabaseClient.auth.signInWithPassword({email:f.email.value,password:f.password.value});if(error)throw error;f.reset();await start();}catch(e){status(e.message)}finally{b.disabled=false}};
+async function mutate(action){if(busy)return;busy=true;try{let r=await action();if(r.error)throw r.error; if(!r.data?.length)throw Error('Không có bản ghi được thay đổi; kiểm tra quyền truy cập');editId=null;await load();render();status('Đã cập nhật trực tuyến');}catch(e){status('Lỗi: '+e.message+' – tải lại trang để kiểm tra dữ liệu.')}finally{busy=false}}
 function stats(d){
 let y=new Date().getFullYear();
 return [
@@ -92,15 +81,15 @@ return [
 ["Tổng dân số",d.people.length],
 ["Nam",d.people.filter(p=>p.sex==="Nam").length],
 ["Nữ",d.people.filter(p=>p.sex==="Nữ").length],
-["Nhóm tuổi 15-59",d.people.filter(p=>y-p.year>=15&&y-p.year<=59).length],
-["Người từ 60 tuổi",d.people.filter(p=>y-p.year>=60).length],
-["Trẻ dưới 16 tuổi",d.people.filter(p=>y-p.year<16).length],
+["Nhóm tuổi 15-59",d.people.filter(p=>p.year&&y-p.year>=15&&y-p.year<=59).length],
+["Người từ 60 tuổi",d.people.filter(p=>p.year&&y-p.year>=60).length],
+["Trẻ dưới 16 tuổi",d.people.filter(p=>p.year&&y-p.year<16).length],
 ["Hộ nghèo",d.homes.filter(h=>h.type==="Hộ nghèo").length]
 ]}
 function summary(d){
 return `<div class="grid">${stats(d).map(([k,v])=>
 `<div class="card">${k}<div class="num">${v}</div></div>`).join("")}</div>
-<h2>Thống kê đất đai</h2><div class="scroll"><table>
+<h2>Thống kê đất đai (chưa đồng bộ)</h2><div class="scroll"><table>
 <tr><th>Loại đất</th><th>Diện tích (m²)</th></tr>
 ${types.map(t=>`<tr><td>${t}</td><td>${d.land.filter(l=>l.type===t).reduce((s,l)=>s+Number(l.area),0).toLocaleString("vi-VN")}</td></tr>`).join("")}
 </table></div><p><small>Tuổi tính theo năm sinh, chưa phải chỉ tiêu tuổi lao động chính thức.</small></p>`;
@@ -127,20 +116,21 @@ let title=`<h2>${page} - Xóm ${esc($("village").value)}</h2>`;
 if(page==="Tổng quan"){c.innerHTML=title+summary(d);return}
 if(page==="Báo cáo"){
 c.innerHTML=title+summary(d)+
-`<h2>Tổng hợp 11 xóm</h2><div class="scroll"><table>
+`<h2>Tổng hợp địa bàn được cấp quyền</h2><div class="scroll"><table>
 <tr><th>Xóm</th><th>Số hộ</th><th>Nhân khẩu</th></tr>
 ${villages.map(v=>`<tr><td>${v}</td><td>${db[v].homes.length}</td><td>${db[v].people.length}</td></tr>`).join("")}
-<tr><th>Toàn xã</th><th>${villages.reduce((s,v)=>s+db[v].homes.length,0)}</th><th>${villages.reduce((s,v)=>s+db[v].people.length,0)}</th></tr>
+<tr><th>Tổng cộng</th><th>${villages.reduce((s,v)=>s+db[v].homes.length,0)}</th><th>${villages.reduce((s,v)=>s+db[v].people.length,0)}</th></tr>
 </table></div><button onclick="window.print()">In báo cáo</button>`;return}
+if(!["Hộ gia đình","Nhân khẩu"].includes(page)){c.innerHTML=title+'<div class="card">Phân hệ chưa có bảng dữ liệu trực tuyến, tạm khóa nhập liệu.</div>';return}
 let a=records(),r=a.find(x=>x.id===editId)||{},f="";
 if(page==="Hộ gia đình"){
-f=field("name","Tên chủ hộ",r.name)+
+f=field("code","Mã hộ",r.code)+field("name","Tên chủ hộ",r.name)+
 field("address","Địa chỉ",r.address)+
 select("type","Phân loại hộ",["Thông thường","Hộ nghèo","Hộ cận nghèo"],r.type);
 }else if(page==="Nhân khẩu"){
 f=homeField(r.home)+field("name","Họ và tên",r.name)+
 select("sex","Giới tính",["Nam","Nữ"],r.sex)+
-field("year","Năm sinh",r.year,"number",`min="1900" max="${new Date().getFullYear()}"`)+
+field("birth","Ngày sinh",r.birth,"date",`max="${new Date().toISOString().slice(0,10)}"`)+
 field("job","Nghề nghiệp",r.job);
 }else if(page==="Đất đai"){
 f=homeField(r.home)+select("type","Loại đất",types,r.type)+
@@ -163,32 +153,20 @@ ${x.home?" · Hộ: "+esc(d.homes.find(h=>h.id===x.home)?.name||""):""}</p>
 $("form").onsubmit=e=>{
 e.preventDefault();
 let obj=Object.fromEntries(new FormData(e.target));
-if(editId)Object.assign(r,obj);
-else a.push({...obj,id:Date.now().toString(36)+Math.random().toString(36).slice(2,8)});
-editId=null;save();render();
+let isHome=page==="Hộ gia đình", table=isHome?'households':'people', id=editId;
+let payload=isHome?{village_id:villageRows.find(v=>v.name===$("village").value).id,household_code:obj.code,head_name:obj.name,address:obj.address,household_type:obj.type}:{household_id:obj.home,full_name:obj.name,gender:obj.sex,birth_date:obj.birth,occupation:obj.job};
+mutate(()=> (id?supabaseClient.from(table).update(payload).eq('id',id):supabaseClient.from(table).insert(payload)).select('id'));
+
 };
 }
 function edit(id){editId=id;render();window.scrollTo(0,0)}
-function removeRecord(id){
-let d=current(),a=records();
-if(page==="Hộ gia đình"&&(d.people.some(p=>p.home===id)||d.land.some(l=>l.home===id))){
-alert("Hộ còn nhân khẩu hoặc đất đai liên quan.");return}
-if(confirm("Bạn có muốn xóa bản ghi này?")){
-a.splice(a.findIndex(x=>x.id===id),1);save();render()
-}}
+function removeRecord(id){if(busy)return;let home=page==='Hộ gia đình';if(home&&current().people.some(p=>p.home===id)){alert('Hộ còn nhân khẩu liên quan');return}if(confirm('Bạn có muốn xóa bản ghi này?'))mutate(()=>supabaseClient.from(home?'households':'people').delete().eq('id',id).select('id'));}
 function searchRows(){
 let q=$("search").value.toLowerCase();
 document.querySelectorAll(".record").forEach(r=>
 r.hidden=!r.textContent.toLowerCase().includes(q))
 }
 $("village").onchange=()=>{editId=null;render()};
-render();
+start();
 </script>
-<script>
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./service-worker.js")
-    .catch(console.error);
-}
-</script>
-</body>
-</html>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.filter(r=>r.scope===new URL('./',location.href).href).map(r=>r.unregister()))).catch(()=>{});}</script></body></html>
