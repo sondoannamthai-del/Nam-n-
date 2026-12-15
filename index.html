@@ -1,1 +1,180 @@
 
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XÓM SỐ - NAM ĐÀN</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f5f2;font:15px Arial,sans-serif;color:#24382d}
+header{background:#125b3c;color:white;padding:24px;text-align:center}
+h1{color:#ffdf80;margin:12px}
+main{max-width:1100px;margin:auto;padding:16px}
+input,select,button{font:inherit;padding:12px;border:1px solid #cbd5ce;border-radius:8px;margin:5px 0;max-width:100%}
+input,select{width:100%;background:white}
+button{background:#176b45;color:white;cursor:pointer}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+nav button{flex:1 1 140px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.card{background:white;padding:18px;border-radius:10px;border:1px solid #dbe5de;margin-bottom:10px}
+.num{font-size:30px;font-weight:bold;color:#176b45;margin-top:10px}
+table{border-collapse:collapse;width:100%;background:white}
+td,th{padding:12px;border:1px solid #ddd;text-align:left}
+th{background:#176b45;color:white}
+.scroll{overflow-x:auto}
+small{color:#64756a}
+label{font-weight:bold}
+</style>
+</head>
+<body>
+<header>
+<div>UBND XÃ NAM ĐÀN - TỈNH NGHỆ AN</div>
+<h1>XÓM SỐ</h1>
+<div>Quản lý dân cư và điều hành xóm</div>
+<p>PHIÊN BẢN THỬ NGHIỆM 1.0</p>
+</header>
+<main>
+<label>Chọn địa bàn quản lý</label>
+<select id="village" onchange="render()"></select>
+<nav id="menu"></nav>
+<div id="content"></div>
+<p><small>Chỉ sử dụng dữ liệu giả lập. Dữ liệu lưu trên trình duyệt, chưa đồng bộ và chưa có phân quyền.</small></p>
+</main>
+<script>
+const villages=[
+"Nam Thái","Hồng Thái","Lòng Sơn",
+"Nam Hưng","Nam Nghĩa","Lòng Bình",
+"Quyết Tiến","Nam Thanh","Thành Sơn",
+"Thành Thủ","Đô Thành"
+];
+const modules=[
+"Tổng quan","Hộ gia đình","Nhân khẩu",
+"Đất đai","Biến động dân cư","Nông nghiệp",
+"An sinh xã hội","Giáo dục","Quân sự",
+"Thu chi","Văn hóa","Hạ tầng",
+"An ninh - môi trường","Công việc","Báo cáo"
+];
+const types=["Đất ở","Đất vườn","Đất ruộng",
+"Đất rừng","Đất hoa màu","Đất ao hồ","Đất khác"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,
+c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
+'"':"&quot;","'":"&#39;"}[c]));
+let db={};
+try{db=JSON.parse(localStorage.getItem("xomso_demo")||"{}")}catch(e){}
+villages.forEach(v=>{
+if(!db[v])db[v]={homes:[],people:[],land:[],records:{}};
+});
+let page="Tổng quan",editId=null;
+$("village").innerHTML=villages.map(v=>
+`<option>${v}</option>`).join("");
+$("menu").innerHTML=modules.map((m,i)=>
+`<button onclick="go(${i})">${m}</button>`).join("");
+function go(i){page=modules[i];editId=null;render()}
+function current(){return db[$("village").value]}
+function save(){
+try{localStorage.setItem("xomso_demo",JSON.stringify(db))}
+catch(e){alert("Không lưu được dữ liệu trên trình duyệt.")}
+}
+function stats(d){
+let y=new Date().getFullYear();
+return [
+["Tổng số hộ",d.homes.length],
+["Tổng dân số",d.people.length],
+["Nam",d.people.filter(p=>p.sex==="Nam").length],
+["Nữ",d.people.filter(p=>p.sex==="Nữ").length],
+["Nhóm tuổi 15-59",d.people.filter(p=>y-p.year>=15&&y-p.year<=59).length],
+["Người từ 60 tuổi",d.people.filter(p=>y-p.year>=60).length],
+["Trẻ dưới 16 tuổi",d.people.filter(p=>y-p.year<16).length],
+["Hộ nghèo",d.homes.filter(h=>h.type==="Hộ nghèo").length]
+]}
+function summary(d){
+return `<div class="grid">${stats(d).map(([k,v])=>
+`<div class="card">${k}<div class="num">${v}</div></div>`).join("")}</div>
+<h2>Thống kê đất đai</h2><div class="scroll"><table>
+<tr><th>Loại đất</th><th>Diện tích (m²)</th></tr>
+${types.map(t=>`<tr><td>${t}</td><td>${d.land.filter(l=>l.type===t).reduce((s,l)=>s+Number(l.area),0).toLocaleString("vi-VN")}</td></tr>`).join("")}
+</table></div><p><small>Tuổi tính theo năm sinh, chưa phải chỉ tiêu tuổi lao động chính thức.</small></p>`;
+}
+function records(){
+let d=current();
+if(page==="Hộ gia đình")return d.homes;
+if(page==="Nhân khẩu")return d.people;
+if(page==="Đất đai")return d.land;
+return d.records[page]??(d.records[page]=[]);
+}
+function field(k,label,v="",type="text",extra=""){
+return `<label>${label}</label><input name="${k}" type="${type}" value="${esc(v)}" required ${extra}>`;
+}
+function select(k,label,arr,v){
+return `<label>${label}</label><select name="${k}">${arr.map(t=>`<option ${t===v?"selected":""}>${esc(t)}</option>`).join("")}</select>`;
+}
+function homeField(v){
+return `<label>Hộ gia đình</label><select name="home" required><option value="">Chọn hộ</option>${current().homes.map(h=>`<option value="${h.id}" ${h.id===v?"selected":""}>${esc(h.name)}</option>`).join("")}</select>`;
+}
+function render(){
+let d=current(),c=$("content");
+let title=`<h2>${page} - Xóm ${esc($("village").value)}</h2>`;
+if(page==="Tổng quan"){c.innerHTML=title+summary(d);return}
+if(page==="Báo cáo"){
+c.innerHTML=title+summary(d)+
+`<h2>Tổng hợp 11 xóm</h2><div class="scroll"><table>
+<tr><th>Xóm</th><th>Số hộ</th><th>Nhân khẩu</th></tr>
+${villages.map(v=>`<tr><td>${v}</td><td>${db[v].homes.length}</td><td>${db[v].people.length}</td></tr>`).join("")}
+<tr><th>Toàn xã</th><th>${villages.reduce((s,v)=>s+db[v].homes.length,0)}</th><th>${villages.reduce((s,v)=>s+db[v].people.length,0)}</th></tr>
+</table></div><button onclick="window.print()">In báo cáo</button>`;return}
+let a=records(),r=a.find(x=>x.id===editId)||{},f="";
+if(page==="Hộ gia đình"){
+f=field("name","Tên chủ hộ",r.name)+
+field("address","Địa chỉ",r.address)+
+select("type","Phân loại hộ",["Thông thường","Hộ nghèo","Hộ cận nghèo"],r.type);
+}else if(page==="Nhân khẩu"){
+f=homeField(r.home)+field("name","Họ và tên",r.name)+
+select("sex","Giới tính",["Nam","Nữ"],r.sex)+
+field("year","Năm sinh",r.year,"number",`min="1900" max="${new Date().getFullYear()}"`)+
+field("job","Nghề nghiệp",r.job);
+}else if(page==="Đất đai"){
+f=homeField(r.home)+select("type","Loại đất",types,r.type)+
+field("area","Diện tích (m²)",r.area,"number",'min="0" step="0.01"');
+}else{
+f=field("name","Nội dung",r.name)+
+field("date","Ngày ghi nhận",r.date,"date")+
+field("detail","Thông tin chi tiết",r.detail);
+}
+c.innerHTML=title+`<div class="card"><h3>${editId?"Sửa thông tin":"Thêm mới"}</h3>
+<form id="form">${f}<button type="submit">Lưu thông tin</button>
+<button type="button" onclick="editId=null;render()">Hủy</button></form></div>
+<input id="search" placeholder="Tìm kiếm..." oninput="searchRows()">
+<div id="rows">${a.map(x=>`<div class="card record">
+<b>${esc(x.name||x.type)}</b><p>${Object.entries(x).filter(([k])=>!["id","name","home"].includes(k)).map(([k,v])=>esc(v)).join(" · ")}
+${x.home?" · Hộ: "+esc(d.homes.find(h=>h.id===x.home)?.name||""):""}</p>
+<button onclick="edit('${x.id}')">Sửa</button>
+<button onclick="removeRecord('${x.id}')">Xóa</button>
+</div>`).join("")}</div>`;
+$("form").onsubmit=e=>{
+e.preventDefault();
+let obj=Object.fromEntries(new FormData(e.target));
+if(editId)Object.assign(r,obj);
+else a.push({...obj,id:Date.now().toString(36)+Math.random().toString(36).slice(2,8)});
+editId=null;save();render();
+};
+}
+function edit(id){editId=id;render();window.scrollTo(0,0)}
+function removeRecord(id){
+let d=current(),a=records();
+if(page==="Hộ gia đình"&&(d.people.some(p=>p.home===id)||d.land.some(l=>l.home===id))){
+alert("Hộ còn nhân khẩu hoặc đất đai liên quan.");return}
+if(confirm("Bạn có muốn xóa bản ghi này?")){
+a.splice(a.findIndex(x=>x.id===id),1);save();render()
+}}
+function searchRows(){
+let q=$("search").value.toLowerCase();
+document.querySelectorAll(".record").forEach(r=>
+r.hidden=!r.textContent.toLowerCase().includes(q))
+}
+$("village").onchange=()=>{editId=null;render()};
+render();
+</script>
+</body>
+</html>
