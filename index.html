@@ -44,14 +44,14 @@ label{font-weight:bold}
 <div>UBND XÃ NAM ĐÀN - TỈNH NGHỆ AN</div>
 <h1>XÓM SỐ</h1>
 <div>Quản lý dân cư và điều hành xóm</div>
-<p>PHIÊN BẢN THỬ NGHIỆM 1.5</p>
+<p>PHIÊN BẢN THỬ NGHIỆM 1.6</p>
 </header>
 <main><p><strong>Chỉ dùng dữ liệu giả lập – chưa được phê duyệt lưu dữ liệu dân cư thật.</strong></p><div id="login" class="card"><h2>Đăng nhập</h2><form id="loginForm"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Mật khẩu</label><input name="password" type="password" required autocomplete="current-password"><button>Đăng nhập</button></form></div><p id="status" role="status"></p><section id="app" hidden><div class="card"><span id="account"></span> <button onclick="logout()">Đăng xuất</button></div>
 <label>Chọn địa bàn quản lý</label>
 <select id="village" onchange="render()"></select>
 <nav id="menu"></nav>
 <div id="content"></div>
-<p><small>Hộ gia đình, nhân khẩu, đất đai, biến động dân cư và nông nghiệp đồng bộ trực tuyến. Các phân hệ khác chưa có bảng dữ liệu, tạm khóa nhập liệu.</small></p>
+<p><small>Hộ gia đình, nhân khẩu, đất đai, biến động dân cư, nông nghiệp và an sinh xã hội đồng bộ trực tuyến. Các phân hệ khác chưa có bảng dữ liệu, tạm khóa nhập liệu.</small></p>
 </section></main>
 <script>
 let villages=[], villageRows=[], profile=null;
@@ -64,7 +64,9 @@ const modules=[
 ];
 const changeTypes=["Sinh","Chết","Chuyển đến","Chuyển đi","Khác"];
 const agricultureGroups=["Trồng trọt","Chăn nuôi","Thủy sản","Lâm nghiệp","Khác"];
-const tables={"Hộ gia đình":"households","Nhân khẩu":"people","Đất đai":"land","Biến động dân cư":"population_changes","Nông nghiệp":"agriculture"};
+const welfareCategories=["Hộ nghèo","Hộ cận nghèo","Gia đình chính sách","Người có công","Người cao tuổi hưởng trợ cấp","Người khuyết tật","Trẻ em có hoàn cảnh đặc biệt","Bảo trợ xã hội","Hỗ trợ, cứu trợ","Khác"];
+const welfareStatuses=["Đang theo dõi","Đã hỗ trợ","Ngừng theo dõi"];
+const tables={"Hộ gia đình":"households","Nhân khẩu":"people","Đất đai":"land","Biến động dân cư":"population_changes","Nông nghiệp":"agriculture","An sinh xã hội":"social_welfare"};
 const dateDisplay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||"")?v.split("-").reverse().join("/"):String(v??"");
 function dateISO(v){
  const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(v).trim());
@@ -90,11 +92,16 @@ const status=t=>$("status").textContent=t;
 function go(i){if(busy)return;page=modules[i];editId=null;render()}
 function current(){return db[$("village").value]}
 async function all(table,filter){let rows=[];for(let offset=0;;offset+=500){let q=supabaseClient.from(table).select('*').order('id').range(offset,offset+499);if(filter)q=filter(q);let {data,error}=await q;if(error)throw error;rows.push(...data);if(data.length<500)return rows;}}
-async function load(){let v=await all('villages');v=v.filter(x=>profile.role==='admin'||String(x.id)===String(profile.village_id));villageRows=v;villages=v.map(x=>x.name);let next={};for(const x of v){let h=await all('households',q=>q.eq('village_id',x.id));let p=[];for(let i=0;i<h.length;i+=100){let ids=h.slice(i,i+100).map(z=>z.id);p.push(...await all('people',q=>q.in('household_id',ids)));}next[x.name]={homes:h.map(z=>({id:String(z.id),name:z.head_name,address:z.address,type:z.household_type,code:z.household_code,phone:z.phone,notes:z.notes})),people:p.map(z=>({id:String(z.id),home:String(z.household_id),name:z.full_name,sex:z.gender,birth:z.birth_date,year:z.birth_date?Number(z.birth_date.slice(0,4)):null,job:z.occupation,relationship:z.relationship,residence:z.residence_status,notes:z.notes})),land:(await all('land',q=>q.eq('village_id',x.id))).map(z=>({id:String(z.id),type:z.land_type,area:z.area,location:z.location,notes:z.notes})),changes:(await all('population_changes',q=>q.eq('village_id',x.id))).map(z=>({id:String(z.id),name:z.full_name,type:z.change_type==="Tử"?"Chết":z.change_type,date:z.change_date,notes:z.notes})),agriculture:[],agricultureError:null,records:{}};
+async function load(){let v=await all('villages');v=v.filter(x=>profile.role==='admin'||String(x.id)===String(profile.village_id));villageRows=v;villages=v.map(x=>x.name);let next={};for(const x of v){let h=await all('households',q=>q.eq('village_id',x.id));let p=[];for(let i=0;i<h.length;i+=100){let ids=h.slice(i,i+100).map(z=>z.id);p.push(...await all('people',q=>q.in('household_id',ids)));}next[x.name]={homes:h.map(z=>({id:String(z.id),name:z.head_name,address:z.address,type:z.household_type,code:z.household_code,phone:z.phone,notes:z.notes})),people:p.map(z=>({id:String(z.id),home:String(z.household_id),name:z.full_name,sex:z.gender,birth:z.birth_date,year:z.birth_date?Number(z.birth_date.slice(0,4)):null,job:z.occupation,relationship:z.relationship,residence:z.residence_status,notes:z.notes})),land:(await all('land',q=>q.eq('village_id',x.id))).map(z=>({id:String(z.id),type:z.land_type,area:z.area,location:z.location,notes:z.notes})),changes:(await all('population_changes',q=>q.eq('village_id',x.id))).map(z=>({id:String(z.id),name:z.full_name,type:z.change_type==="Tử"?"Chết":z.change_type,date:z.change_date,notes:z.notes})),agriculture:[],agricultureError:null,welfare:[],welfareError:null,records:{}};
 try{next[x.name].agriculture=(await all('agriculture',q=>q.eq('village_id',x.id))).map(z=>({id:String(z.id),name:z.household_name,group:z.production_group,product:z.product_name,quantity:z.quantity,unit:z.unit,output:z.output_quantity,outputUnit:z.output_unit,date:z.update_date,notes:z.notes}));}
-catch(e){next[x.name].agricultureError=e.message||"Không tải được dữ liệu nông nghiệp";}}let old=$("village").value;db=next;$("village").innerHTML=villages.map(n=>`<option>${esc(n)}</option>`).join('');if(villages.includes(old))$("village").value=old;if(!villages.length)throw Error('Chưa được cấp địa bàn');}
-async function start(){try{let {data,error}=await supabaseClient.auth.getUser();if(error||!data.user)return;let r=await supabaseClient.from('profiles').select('full_name,role,active,village_id').eq('id',data.user.id).single();if(r.error||!r.data.active)throw Error('Tài khoản chưa được cấp quyền hoặc đã khóa');profile=r.data;await load();$("account").textContent=profile.full_name+' – '+({admin:'Quản trị xã',village:'Trưởng xóm',viewer:'Chỉ xem'}[profile.role]||'Không xác định');$("menu").innerHTML=modules.map((m,i)=>`<button onclick="go(${i})">${m}</button>`).join('');$("login").hidden=true;$("app").hidden=false;render();status(villages.some(v=>db[v].agricultureError)?'Đã tải dữ liệu chính; một số dữ liệu nông nghiệp chưa tải được.':'Đã tải dữ liệu trực tuyến');}catch(e){status(e.message);await logout(false);}}
-async function logout(clear=true){if(busy)return;$("app").hidden=true;$("content").innerHTML='';$("login").hidden=false;db={};profile=null;await supabaseClient.auth.signOut();if(clear)status('Đã đăng xuất');}
+catch(e){next[x.name].agricultureError=e.message||"Không tải được dữ liệu nông nghiệp";}
+if(canWrite()){
+ try{next[x.name].welfare=(await all('social_welfare',q=>q.eq('village_id',x.id))).map(z=>({id:String(z.id),name:z.beneficiary_name,kind:z.beneficiary_type,category:z.category,support:z.support_name,amount:z.amount,date:z.update_date,state:z.status,notes:z.notes}));}
+ catch(e){next[x.name].welfareError=e.message||"Không tải được dữ liệu an sinh xã hội";}
+}
+}let old=$("village").value;db=next;$("village").innerHTML=villages.map(n=>`<option>${esc(n)}</option>`).join('');if(villages.includes(old))$("village").value=old;if(!villages.length)throw Error('Chưa được cấp địa bàn');}
+async function start(){try{let {data,error}=await supabaseClient.auth.getUser();if(error||!data.user)return;let r=await supabaseClient.from('profiles').select('full_name,role,active,village_id').eq('id',data.user.id).single();if(r.error||!r.data.active)throw Error('Tài khoản chưa được cấp quyền hoặc đã khóa');profile=r.data;await load();$("account").textContent=profile.full_name+' – '+({admin:'Quản trị xã',village:'Trưởng xóm',viewer:'Chỉ xem'}[profile.role]||'Không xác định');$("menu").innerHTML=modules.map((m,i)=>`<button onclick="go(${i})">${m}</button>`).join('');$("login").hidden=true;$("app").hidden=false;render();status(villages.some(v=>db[v].agricultureError||db[v].welfareError)?'Đã tải dữ liệu chính; một số phân hệ chưa tải được.':'Đã tải dữ liệu trực tuyến');}catch(e){status(e.message);await logout(false);}}
+async function logout(clear=true){if(busy)return;$("app").hidden=true;$("content").innerHTML='';$("login").hidden=false;db={};profile=null;page="Tổng quan";editId=null;await supabaseClient.auth.signOut();if(clear)status('Đã đăng xuất');}
 $("loginForm").onsubmit=async e=>{e.preventDefault();let f=e.target,b=f.querySelector('button');b.disabled=true;try{let {error}=await supabaseClient.auth.signInWithPassword({email:f.email.value,password:f.password.value});if(error)throw error;f.reset();await start();}catch(e){status(e.message)}finally{b.disabled=false}};
 async function mutate(action){if(!canWrite()){alert('Tài khoản chỉ xem không được thay đổi dữ liệu.');return}if(busy)return;busy=true;$("village").disabled=true;try{let r=await action();if(r.error)throw r.error; if(!r.data?.length)throw Error('Không có bản ghi được thay đổi; kiểm tra quyền truy cập');editId=null;await load();render();status('Đã cập nhật trực tuyến');alert('Cập nhật dữ liệu thành công.');}catch(e){const msg='Lỗi: '+e.message+' – tải lại trang để kiểm tra dữ liệu.';status(msg);alert(msg)}finally{busy=false;$("village").disabled=false}}
 function agricultureSummary(d){
@@ -117,6 +124,23 @@ function agricultureSummary(d){
  <h3>Sản lượng ghi nhận</h3><div class="scroll"><table><tr><th>Nhóm sản xuất</th><th>Sản phẩm</th><th>Sản lượng</th></tr>${[...outputs.values()].map(t=>`<tr><td>${esc(t.group)}</td><td>${esc(t.product)}</td><td>${num(t.total)} ${esc(t.unit)}</td></tr>`).join("")||'<tr><td colspan="3">Chưa có sản lượng</td></tr>'}</table></div>
  <p><small>Tổng theo từng sản phẩm và đơn vị tính; không cộng gộp các đơn vị khác nhau. Chỉ nhập một bản ghi cho mỗi đối tượng thống kê trong cùng kỳ để tránh tính trùng.</small></p>`;
 }
+function welfareSummary(d,heading="Thống kê an sinh xã hội"){
+ if(!canWrite())return "";
+ if(d.welfareError)return `<h2>${esc(heading)}</h2><p role="alert">Không tải được dữ liệu an sinh xã hội: ${esc(d.welfareError)}</p>`;
+ const rows=d.welfare||[];
+ const count=(category,state)=>rows.filter(r=>r.category===category&&r.state===state).length;
+ return `<h2>${esc(heading)}</h2>
+ <p>Số hồ sơ ghi nhận: <b>${rows.length}</b></p>
+ <div class="scroll"><table><tr><th>Nhóm đối tượng</th><th>Đang theo dõi</th><th>Đã hỗ trợ</th><th>Ngừng theo dõi</th><th>Tổng hồ sơ</th></tr>
+ ${welfareCategories.map(c=>`<tr><td>${esc(c)}</td>${welfareStatuses.map(st=>`<td>${count(c,st)}</td>`).join("")}<td>${rows.filter(r=>r.category===c).length}</td></tr>`).join("")}
+ <tr><th>Tổng cộng</th>${welfareStatuses.map(st=>`<th>${rows.filter(r=>r.state===st).length}</th>`).join("")}<th>${rows.length}</th></tr>
+ </table></div><p><small>Đếm hồ sơ theo nhóm, không phải số người/hộ duy nhất. Một người hoặc hộ có thể có nhiều hồ sơ. Không cộng số hộ nghèo từ phân hệ hộ gia đình với số hồ sơ an sinh; không xác nhận đủ điều kiện hưởng chính sách hoặc tổng tiền đã chi.</small></p>`;
+}
+function welfareAreaSummary(){
+ if(!canWrite())return "";
+ if(villages.some(v=>db[v].welfareError))return '<h2>Tổng hợp an sinh theo địa bàn được cấp quyền</h2><p role="alert">Chưa đủ dữ liệu để tổng hợp.</p>';
+ return welfareSummary({welfare:villages.flatMap(v=>db[v].welfare||[])},'Tổng hợp an sinh theo địa bàn được cấp quyền');
+}
 function stats(d){
 let y=new Date().getFullYear();
 return [
@@ -135,7 +159,7 @@ return `<div class="grid">${stats(d).map(([k,v])=>
 <h2>Thống kê đất đai</h2><div class="scroll"><table>
 <tr><th>Loại đất</th><th>Diện tích (m²)</th></tr>
 ${types.map(t=>`<tr><td>${t}</td><td>${d.land.filter(l=>l.type===t).reduce((s,l)=>s+Number(l.area),0).toLocaleString("vi-VN")}</td></tr>`).join("")}
-</table></div><h2>Thống kê biến động dân cư (tất cả thời gian)</h2><div class="scroll"><table><tr><th>Loại biến động</th><th>Số bản ghi</th></tr>${changeTypes.map(t=>`<tr><td>${t}</td><td>${d.changes.filter(x=>x.type===t).length}</td></tr>`).join("")}<tr><th>Tổng cộng</th><th>${d.changes.length}</th></tr></table></div>${agricultureSummary(d)}<p><small>Biến động chỉ ghi nhận sự kiện, không tự thay đổi hồ sơ nhân khẩu. Tuổi tính theo năm sinh, chưa phải chỉ tiêu tuổi lao động chính thức.</small></p>`;
+</table></div><h2>Thống kê biến động dân cư (tất cả thời gian)</h2><div class="scroll"><table><tr><th>Loại biến động</th><th>Số bản ghi</th></tr>${changeTypes.map(t=>`<tr><td>${t}</td><td>${d.changes.filter(x=>x.type===t).length}</td></tr>`).join("")}<tr><th>Tổng cộng</th><th>${d.changes.length}</th></tr></table></div>${agricultureSummary(d)}${welfareSummary(d)}<p><small>Biến động chỉ ghi nhận sự kiện, không tự thay đổi hồ sơ nhân khẩu. Tuổi tính theo năm sinh, chưa phải chỉ tiêu tuổi lao động chính thức.</small></p>`;
 }
 function records(){
 let d=current();
@@ -144,6 +168,7 @@ if(page==="Nhân khẩu")return d.people;
 if(page==="Đất đai")return d.land;
 if(page==="Biến động dân cư")return d.changes;
 if(page==="Nông nghiệp")return d.agriculture;
+if(page==="An sinh xã hội")return canWrite()?d.welfare:[];
 return d.records[page]??(d.records[page]=[]);
 }
 function field(k,label,v="",type="text",extra=""){
@@ -169,12 +194,14 @@ if(page==="Tổng quan"){c.innerHTML=title+summary(d);return}
 if(page==="Báo cáo"){
 c.innerHTML=title+summary(d)+
 `<h2>Tổng hợp địa bàn được cấp quyền</h2><div class="scroll"><table>
-<tr><th>Xóm</th><th>Số hộ</th><th>Nhân khẩu</th><th>Diện tích đất (m²)</th><th>Bản ghi nông nghiệp</th></tr>
-${villages.map(v=>`<tr><td>${esc(v)}</td><td>${db[v].homes.length}</td><td>${db[v].people.length}</td><td>${num(db[v].land.reduce((s,l)=>s+Number(l.area),0))}</td><td>${db[v].agricultureError?"Không tải được":db[v].agriculture.length}</td></tr>`).join("")}
-<tr><th>Tổng cộng</th><th>${villages.reduce((s,v)=>s+db[v].homes.length,0)}</th><th>${villages.reduce((s,v)=>s+db[v].people.length,0)}</th><th>${num(villages.reduce((s,v)=>s+db[v].land.reduce((t,l)=>t+Number(l.area),0),0))}</th><th>${villages.some(v=>db[v].agricultureError)?"Chưa đủ dữ liệu":villages.reduce((s,v)=>s+db[v].agriculture.length,0)}</th></tr>
-</table></div><button onclick="window.print()">In báo cáo</button>`;return}
+<tr><th>Xóm</th><th>Số hộ</th><th>Nhân khẩu</th><th>Diện tích đất (m²)</th><th>Bản ghi nông nghiệp</th>${canWrite()?"<th>Hồ sơ an sinh</th>":""}</tr>
+${villages.map(v=>`<tr><td>${esc(v)}</td><td>${db[v].homes.length}</td><td>${db[v].people.length}</td><td>${num(db[v].land.reduce((s,l)=>s+Number(l.area),0))}</td><td>${db[v].agricultureError?"Không tải được":db[v].agriculture.length}</td>${canWrite()?`<td>${db[v].welfareError?"Không tải được":db[v].welfare.length}</td>`:""}</tr>`).join("")}
+<tr><th>Tổng cộng</th><th>${villages.reduce((s,v)=>s+db[v].homes.length,0)}</th><th>${villages.reduce((s,v)=>s+db[v].people.length,0)}</th><th>${num(villages.reduce((s,v)=>s+db[v].land.reduce((t,l)=>t+Number(l.area),0),0))}</th><th>${villages.some(v=>db[v].agricultureError)?"Chưa đủ dữ liệu":villages.reduce((s,v)=>s+db[v].agriculture.length,0)}</th>${canWrite()?`<th>${villages.some(v=>db[v].welfareError)?"Chưa đủ dữ liệu":villages.reduce((s,v)=>s+db[v].welfare.length,0)}</th>`:""}</tr>
+</table></div>${welfareAreaSummary()}<button onclick="window.print()">In báo cáo</button>`;return}
 if(!Object.hasOwn(tables,page)){c.innerHTML=title+'<div class="card">Phân hệ chưa có bảng dữ liệu trực tuyến, tạm khóa nhập liệu.</div>';return}
 if(page==="Nông nghiệp"&&d.agricultureError){c.innerHTML=title+'<div class="card" role="alert">Không tải được dữ liệu nông nghiệp: '+esc(d.agricultureError)+'. Vui lòng tải lại trang để kiểm tra.</div>';return}
+if(page==="An sinh xã hội"&&!canWrite()){c.innerHTML=title+'<div class="card">Tài khoản này chưa được cấp quyền truy cập hồ sơ an sinh xã hội.</div>';return}
+if(page==="An sinh xã hội"&&d.welfareError){c.innerHTML=title+'<div class="card" role="alert">Không tải được dữ liệu an sinh xã hội: '+esc(d.welfareError)+'. Vui lòng tải lại trang để kiểm tra.</div>';return}
 let a=records(),r=a.find(x=>x.id===editId)||{},f="";
 if(page==="Hộ gia đình"){
 f=field("code","Mã hộ",r.code)+field("name","Tên chủ hộ",r.name)+
@@ -202,7 +229,19 @@ f=field("name","Họ và tên",r.name)+select("type","Loại biến động",cha
  optionalField("notes","Ghi chú",r.notes)+
  '<p><small>Nhập số không có dấu phân cách hàng nghìn; dùng cùng một đơn vị tính cho các sản phẩm cùng loại. Sản lượng và đơn vị sản lượng phải nhập cùng nhau hoặc để trống cả hai.</small></p>';
 }
+else if(page==="An sinh xã hội"){
+ f=field("name","Tên cá nhân / hộ gia đình",r.name)+
+ select("kind","Loại đối tượng",["Cá nhân","Hộ gia đình"],r.kind)+
+ select("category","Nhóm đối tượng",welfareCategories,r.category)+
+ optionalField("support","Nội dung hỗ trợ / chế độ",r.support)+
+ optionalField("amount","Số tiền hỗ trợ ghi nhận (đồng, nếu có)",r.amount,"number",'min="0" step="0.01" max="9999999999999.99"')+
+ dateField("date","Ngày cập nhật",r.date||todayISO())+
+ select("state","Trạng thái",welfareStatuses,r.state)+
+ optionalField("notes","Ghi chú",r.notes)+
+ '<p><small>Chỉ nhập thông tin giả lập. Không nhập CCCD, địa chỉ chi tiết, hồ sơ bệnh án hoặc thông tin định danh thật. Số tiền chỉ là thông tin ghi nhận, chưa phải số liệu quyết toán.</small></p>';
+}
 function detail(x){
+ if(page==="An sinh xã hội")return `<b>${esc(x.name)}</b><p>Loại đối tượng: ${esc(x.kind)} · Nhóm: ${esc(x.category)}</p><p>Trạng thái: ${esc(x.state)} · Ngày cập nhật: ${esc(dateDisplay(x.date))}</p>${x.support||x.amount!=null?`<p>${x.support?"Nội dung hỗ trợ: "+esc(x.support):""}${x.amount!=null?(x.support?" · ":"")+"Số tiền ghi nhận: "+num(x.amount)+" đồng":""}</p>`:""}${x.notes?`<p>Ghi chú: ${esc(x.notes)}</p>`:""}`;
  if(page==="Nông nghiệp")return `<b>${esc(x.name)}</b><p>Nhóm: ${esc(x.group)} · Sản phẩm: ${esc(x.product)}</p><p>Quy mô: ${num(x.quantity)} ${esc(x.unit)}${x.output!=null?" · Sản lượng: "+num(x.output)+" "+esc(x.outputUnit):""}</p><p>Ngày cập nhật: ${esc(dateDisplay(x.date))}${x.notes?" · Ghi chú: "+esc(x.notes):""}</p>`;
  return `<b>${esc(x.name||x.type)}</b><p>${Object.entries(x).filter(([k,v])=>!["id","name","home","year"].includes(k)&&v!=null&&v!=="").map(([k,v])=>k==="area"?esc(num(v))+" m²":k==="birth"||k==="date"?esc(dateDisplay(v)):esc(v)).join(" · ")}${x.home?" · Hộ: "+esc(d.homes.find(h=>h.id===x.home)?.name||""):""}</p>`;
 }
@@ -214,7 +253,7 @@ c.innerHTML=title+(canWrite()?`<div class="card"><h3>${editId?"Sửa thông tin"
 ${detail(x)}
 ${canWrite()?`<button onclick="edit('${x.id}')">Sửa</button>
 <button onclick="removeRecord('${x.id}')">Xóa</button>`:""}
-</div>`).join("")||'<div class="card">Chưa có dữ liệu.</div>'}</div>`+(page==="Nông nghiệp"?agricultureSummary(d):"");
+</div>`).join("")||'<div class="card">Chưa có dữ liệu.</div>'}</div>`+(page==="Nông nghiệp"?agricultureSummary(d):page==="An sinh xã hội"?welfareSummary(d):"");
 if(!canWrite())return;
 $("form").onsubmit=e=>{
 e.preventDefault();
@@ -232,6 +271,11 @@ try{
    if(hasOutput!==Boolean(outputUnit))throw Error("Nhập cả sản lượng và đơn vị sản lượng, hoặc để trống cả hai.");
    if(!obj.name.trim()||!obj.product.trim()||!obj.unit.trim())throw Error("Tên hộ, sản phẩm và đơn vị quy mô không được để trống.");
    payload={village_id,household_name:obj.name.trim(),production_group:obj.group,product_name:obj.product.trim(),quantity:checkedQty(obj.quantity,"Quy mô"),unit:obj.unit.trim(),output_quantity:hasOutput?checkedQty(obj.output,"Sản lượng"):null,output_unit:outputUnit||null,update_date:dateISO(obj.date),notes:obj.notes.trim()||null};
+ }
+ else if(page==="An sinh xã hội"){
+   if(!obj.name.trim())throw Error("Tên đối tượng không được để trống.");
+   if(["Hộ nghèo","Hộ cận nghèo"].includes(obj.category)&&obj.kind!=="Hộ gia đình")throw Error("Nhóm hộ nghèo hoặc hộ cận nghèo phải chọn loại đối tượng Hộ gia đình.");
+   payload={village_id,beneficiary_name:obj.name.trim(),beneficiary_type:obj.kind,category:obj.category,support_name:obj.support.trim()||null,amount:obj.amount.trim()===""?null:checkedQty(obj.amount,"Số tiền hỗ trợ"),update_date:dateISO(obj.date),status:obj.state,notes:obj.notes.trim()||null};
  }
 }catch(e){alert(e.message);return;}
 mutate(()=> (id?supabaseClient.from(table).update(payload).eq('id',id):supabaseClient.from(table).insert(payload)).select('id'));
