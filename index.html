@@ -44,14 +44,14 @@ label{font-weight:bold}
 <div>UBND XÃ NAM ĐÀN - TỈNH NGHỆ AN</div>
 <h1>XÓM SỐ</h1>
 <div>Quản lý dân cư và điều hành xóm</div>
-<p>PHIÊN BẢN THỬ NGHIỆM 1.6.1</p>
+<p>PHIÊN BẢN THỬ NGHIỆM 1.7</p>
 </header>
 <main><p><strong>Chỉ dùng dữ liệu giả lập – chưa được phê duyệt lưu dữ liệu dân cư thật.</strong></p><div id="login" class="card"><h2>Đăng nhập</h2><form id="loginForm"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Mật khẩu</label><input name="password" type="password" required autocomplete="current-password"><button>Đăng nhập</button></form></div><p id="status" role="status"></p><section id="app" hidden><div class="card"><span id="account"></span> <button id="refreshBtn" onclick="refreshData()">Làm mới dữ liệu</button> <button onclick="logout()">Đăng xuất</button><p><small id="syncInfo">Dữ liệu tải khi đăng nhập; nhấn Làm mới dữ liệu để nhận thay đổi từ thiết bị khác.</small></p></div>
 <label>Chọn địa bàn quản lý</label>
 <select id="village" onchange="render()"></select>
 <nav id="menu"></nav>
 <div id="content"></div>
-<p><small>Hộ gia đình, nhân khẩu, đất đai, biến động dân cư, nông nghiệp và an sinh xã hội đồng bộ trực tuyến. Các phân hệ khác chưa có bảng dữ liệu, tạm khóa nhập liệu.</small></p>
+<p><small>Hộ gia đình, nhân khẩu, đất đai, biến động dân cư, nông nghiệp, an sinh xã hội và giáo dục đồng bộ trực tuyến. Các phân hệ khác chưa có bảng dữ liệu, tạm khóa nhập liệu.</small></p>
 </section></main>
 <script>
 let villages=[], villageRows=[], profile=null;
@@ -66,7 +66,8 @@ const changeTypes=["Sinh","Chết","Chuyển đến","Chuyển đi","Khác"];
 const agricultureGroups=["Trồng trọt","Chăn nuôi","Thủy sản","Lâm nghiệp","Khác"];
 const welfareCategories=["Hộ nghèo","Hộ cận nghèo","Gia đình chính sách","Người có công","Người cao tuổi hưởng trợ cấp","Người khuyết tật","Trẻ em có hoàn cảnh đặc biệt","Bảo trợ xã hội","Hỗ trợ, cứu trợ","Khác"];
 const welfareStatuses=["Đang theo dõi","Đã hỗ trợ","Ngừng theo dõi"];
-const tables={"Hộ gia đình":"households","Nhân khẩu":"people","Đất đai":"land","Biến động dân cư":"population_changes","Nông nghiệp":"agriculture","An sinh xã hội":"social_welfare"};
+const eduLevels=["Mầm non","Tiểu học","THCS","THPT","Học nghề","Cao đẳng","Đại học","Khác"];
+const tables={"Hộ gia đình":"households","Nhân khẩu":"people","Đất đai":"land","Biến động dân cư":"population_changes","Nông nghiệp":"agriculture","An sinh xã hội":"social_welfare","Giáo dục":"education"};
 const dateDisplay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||"")?v.split("-").reverse().join("/"):String(v??"");
 function dateISO(v){
  const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(v).trim());
@@ -77,6 +78,10 @@ function dateISO(v){
  return yyyy+"-"+mm+"-"+dd;
 }
 function todayISO(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Ho_Chi_Minh",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())}
+function currentSchoolYear(){let [y,m]=todayISO().split("-").map(Number);return m>=8?y:y-1}
+let eduYear=currentSchoolYear();
+const yearLabel=y=>String(y)+"–"+String(Number(y)+1);
+function countValue(v,label){const str=String(v??"").trim(),n=Number(str);if(!/^\d+$/.test(str)||!Number.isSafeInteger(n)||n<0||n>2147483647)throw Error(label+" phải là số nguyên không âm.");return n;}
 const num=v=>Number(v).toLocaleString("vi-VN",{maximumFractionDigits:2});
 function checkedQty(v,label){const n=Number(v);if(String(v??"").trim()===""||!Number.isFinite(n)||n<0||n>9999999999999.99)throw Error(label+" không hợp lệ.");return n;}
 
@@ -92,16 +97,17 @@ const status=t=>$("status").textContent=t;
 function go(i){if(busy)return;page=modules[i];editId=null;render()}
 function current(){return db[$("village").value]}
 async function all(table,filter){let rows=[];for(let offset=0;;offset+=500){let q=supabaseClient.from(table).select('*').order('id').range(offset,offset+499);if(filter)q=filter(q);let {data,error}=await q;if(error)throw error;rows.push(...data);if(data.length<500)return rows;}}
-const tableKeys={households:"homes",people:"people",land:"land",population_changes:"changes",agriculture:"agriculture",social_welfare:"welfare"};
+const tableKeys={households:"homes",people:"people",land:"land",population_changes:"changes",agriculture:"agriculture",social_welfare:"welfare",education:"education"};
 const rowMappers={
  households:z=>({id:String(z.id),name:z.head_name,address:z.address,type:z.household_type,code:z.household_code,phone:z.phone,notes:z.notes}),
  people:z=>({id:String(z.id),home:String(z.household_id),name:z.full_name,sex:z.gender,birth:z.birth_date,year:z.birth_date?Number(z.birth_date.slice(0,4)):null,job:z.occupation,relationship:z.relationship,residence:z.residence_status,notes:z.notes}),
  land:z=>({id:String(z.id),type:z.land_type,area:z.area,location:z.location,notes:z.notes}),
  population_changes:z=>({id:String(z.id),name:z.full_name,type:z.change_type==="Tử"?"Chết":z.change_type,date:z.change_date,notes:z.notes}),
  agriculture:z=>({id:String(z.id),name:z.household_name,group:z.production_group,product:z.product_name,quantity:z.quantity,unit:z.unit,output:z.output_quantity,outputUnit:z.output_unit,date:z.update_date,notes:z.notes}),
- social_welfare:z=>({id:String(z.id),name:z.beneficiary_name,kind:z.beneficiary_type,category:z.category,support:z.support_name,amount:z.amount,date:z.update_date,state:z.status,notes:z.notes})
+ social_welfare:z=>({id:String(z.id),name:z.beneficiary_name,kind:z.beneficiary_type,category:z.category,support:z.support_name,amount:z.amount,date:z.update_date,state:z.status,notes:z.notes}),
+ education:z=>({id:String(z.id),year:Number(z.school_year),level:z.education_level,enrolled:Number(z.enrolled_count),notEnrolled:Number(z.not_enrolled_count),dropout:Number(z.dropout_count),supported:Number(z.supported_count),date:z.update_date,notes:z.notes})
 };
-function emptyVillage(){return {homes:[],people:[],land:[],changes:[],agriculture:[],agricultureError:null,welfare:[],welfareError:null,records:{}}}
+function emptyVillage(){return {homes:[],people:[],land:[],changes:[],agriculture:[],agricultureError:null,welfare:[],welfareError:null,education:[],educationError:null,records:{}}}
 async function batches(items,size,worker,parallel=4){
  let chunks=[];for(let i=0;i<items.length;i+=size)chunks.push(items.slice(i,i+size));
  let result=[];for(let i=0;i<chunks.length;i+=parallel){let group=await Promise.all(chunks.slice(i,i+parallel).map(worker));for(const rows of group)result.push(...rows);}
@@ -116,15 +122,15 @@ async function load(){
  const safe=async table=>{try{return {rows:await byScope(table),error:null}}catch(e){return {rows:[],error:e.message||"Không tải được dữ liệu"}}};
  // Fetch village-scoped tables in two bounded groups, rather than once per village.
  const [homes,land,changes]=await Promise.all([byScope('households'),byScope('land'),byScope('population_changes')]);
- let [agr,wel]=await Promise.all([safe('agriculture'),canWrite()?safe('social_welfare'):Promise.resolve({rows:[],error:null})]);
+ let [agr,wel,edu]=await Promise.all([safe('agriculture'),canWrite()?safe('social_welfare'):Promise.resolve({rows:[],error:null}),safe('education')]);
  const homeVillage=new Map(homes.map(h=>[String(h.id),byVillage.get(String(h.village_id))]));
  const people=await batches(homes.map(h=>h.id),100,part=>all('people',q=>q.in('household_id',part)));
- const grouped={households:homes,land,population_changes:changes,people,agriculture:agr.rows,social_welfare:wel.rows};
+ const grouped={households:homes,land,population_changes:changes,people,agriculture:agr.rows,social_welfare:wel.rows,education:edu.rows};
  for(const [table,rows] of Object.entries(grouped))for(const z of rows){
    const name=table==='people'?homeVillage.get(String(z.household_id)):byVillage.get(String(z.village_id));
    if(name!==undefined&&next[name])next[name][tableKeys[table]].push(rowMappers[table](z));
  }
- for(const x of v){next[x.name].agricultureError=agr.error;next[x.name].welfareError=wel.error;}
+ for(const x of v){next[x.name].agricultureError=agr.error;next[x.name].welfareError=wel.error;next[x.name].educationError=edu.error;}
  const old=$("village").value;villageRows=v;villages=v.map(x=>x.name);db=next;
  $("village").innerHTML=villages.map(n=>`<option>${esc(n)}</option>`).join('');
  if(villages.includes(old))$("village").value=old;
@@ -142,13 +148,14 @@ async function refreshData(){
  lockUI(true);status("Đang làm mới dữ liệu...");
  try{
    await load();editId=null;render();
-   status(villages.some(v=>db[v].agricultureError||db[v].welfareError)?"Đã tải dữ liệu chính; một số phân hệ chưa tải được.":"Đã làm mới dữ liệu trực tuyến.");
+   status(villages.some(v=>db[v].agricultureError||db[v].welfareError||db[v].educationError)?"Đã tải dữ liệu chính; một số phân hệ chưa tải được.":"Đã làm mới dữ liệu trực tuyến.");
  }catch(e){status("Chưa làm mới được dữ liệu: "+e.message);alert("Chưa làm mới được dữ liệu. Vui lòng thử lại.")}
  finally{lockUI(false)}
 }
-async function start(){try{let {data,error}=await supabaseClient.auth.getUser();if(error||!data.user)return;let r=await supabaseClient.from('profiles').select('full_name,role,active,village_id').eq('id',data.user.id).single();if(r.error||!r.data.active)throw Error('Tài khoản chưa được cấp quyền hoặc đã khóa');profile=r.data;await load();$("account").textContent=profile.full_name+' – '+({admin:'Quản trị xã',village:'Trưởng xóm',viewer:'Chỉ xem'}[profile.role]||'Không xác định');$("menu").innerHTML=modules.map((m,i)=>`<button onclick="go(${i})">${m}</button>`).join('');$("login").hidden=true;$("app").hidden=false;render();status(villages.some(v=>db[v].agricultureError||db[v].welfareError)?'Đã tải dữ liệu chính; một số phân hệ chưa tải được.':'Đã tải dữ liệu trực tuyến');}catch(e){status(e.message);await logout(false);}}
+async function start(){try{let {data,error}=await supabaseClient.auth.getUser();if(error||!data.user)return;let r=await supabaseClient.from('profiles').select('full_name,role,active,village_id').eq('id',data.user.id).single();if(r.error||!r.data.active)throw Error('Tài khoản chưa được cấp quyền hoặc đã khóa');profile=r.data;await load();$("account").textContent=profile.full_name+' – '+({admin:'Quản trị xã',village:'Trưởng xóm',viewer:'Chỉ xem'}[profile.role]||'Không xác định');$("menu").innerHTML=modules.map((m,i)=>`<button onclick="go(${i})">${m}</button>`).join('');$("login").hidden=true;$("app").hidden=false;render();status(villages.some(v=>db[v].agricultureError||db[v].welfareError||db[v].educationError)?'Đã tải dữ liệu chính; một số phân hệ chưa tải được.':'Đã tải dữ liệu trực tuyến');}catch(e){status(e.message);await logout(false);}}
 async function logout(clear=true){if(busy)return;$("app").hidden=true;$("content").innerHTML='';$("login").hidden=false;db={};profile=null;page="Tổng quan";editId=null;await supabaseClient.auth.signOut();if(clear)status('Đã đăng xuất');}
 $("loginForm").onsubmit=async e=>{e.preventDefault();let f=e.target,b=f.querySelector('button');b.disabled=true;try{let {error}=await supabaseClient.auth.signInWithPassword({email:f.email.value,password:f.password.value});if(error)throw error;f.reset();await start();}catch(e){status(e.message)}finally{b.disabled=false}};
+function rMissingDuplicate(e,table){return table==="education"&&e?.code==="23505"}
 async function mutate(action,table,operation="upsert"){
  if(!canWrite()){alert("Tài khoản chỉ xem không được thay đổi dữ liệu.");return}
  if(busy)return;
@@ -170,12 +177,14 @@ async function mutate(action,table,operation="upsert"){
      else{
        const row=rowMappers[table](raw);
        if(i===-1)arr.push(row);else arr[i]=row;
+       if(table==="education")eduYear=row.year;
      }
    }
    editId=null;render();
    status("Đã cập nhật trực tuyến. Nhấn Làm mới dữ liệu để nhận thay đổi từ thiết bị khác.");
    alert("Cập nhật dữ liệu thành công.");
  }catch(e){
+   if(rMissingDuplicate(e,table)){alert("Cấp học này đã có dữ liệu trong năm học. Hãy nhấn Làm mới dữ liệu rồi dùng nút Sửa.");status("Không lưu do trùng xóm, năm học và cấp học.");return;}
    let msg=acknowledged?"Máy chủ đã xác nhận cập nhật nhưng giao diện chưa làm mới được. Hãy nhấn Làm mới dữ liệu trước khi thao tác tiếp.":"Chưa xác nhận được kết quả cập nhật: "+e.message+" Hãy làm mới dữ liệu để kiểm tra trước khi thử lại.";
    status(msg);alert(msg);
  }finally{
@@ -220,6 +229,29 @@ function welfareAreaSummary(){
  if(villages.some(v=>db[v].welfareError))return '<h2>Tổng hợp an sinh theo địa bàn được cấp quyền</h2><p role="alert">Chưa đủ dữ liệu để tổng hợp.</p>';
  return welfareSummary({welfare:villages.flatMap(v=>db[v].welfare||[])},'Tổng hợp an sinh theo địa bàn được cấp quyền');
 }
+function changeEduYear(v){if(busy)return;const y=Number(v);if(!Number.isInteger(y)||y<1900||y>2200)return;eduYear=y;editId=null;render()}
+function eduYearControl(){
+ let years=new Set([currentSchoolYear(),eduYear,currentSchoolYear()-1,currentSchoolYear()+1]);
+ for(const v of villages)for(const r of db[v].education||[])years.add(r.year);
+ return `<div class="card"><label for="eduYear">Năm học thống kê</label><select id="eduYear" onchange="changeEduYear(this.value)">${[...years].sort((a,b)=>b-a).map(y=>`<option value="${y}" ${y===eduYear?"selected":""}>${yearLabel(y)}</option>`).join("")}</select></div>`;
+}
+const eduRows=d=>(d.education||[]).filter(r=>r.year===eduYear);
+const eduSum=(rows,key)=>rows.reduce((s,r)=>s+Number(r[key]),0);
+function educationSummary(d,title="Thống kê giáo dục"){
+ if(d.educationError)return `<h2>${esc(title)}</h2><p role="alert">Không tải được dữ liệu giáo dục: ${esc(d.educationError)}</p>`;
+ let rows=eduRows(d);
+ return `<h2>${esc(title)} – Năm học ${yearLabel(eduYear)}</h2>
+ <div class="scroll"><table><tr><th>Cấp học / nhóm</th><th>Đang đi học</th><th>Chưa ra lớp</th><th>Bỏ học</th><th>Được hỗ trợ</th><th>Số bản ghi</th></tr>
+ ${eduLevels.map(level=>{let r=rows.filter(x=>x.level===level);return `<tr><td>${esc(level)}</td>${["enrolled","notEnrolled","dropout","supported"].map(k=>`<td>${r.length?num(eduSum(r,k)):"—"}</td>`).join("")}<td>${r.length}</td></tr>`}).join("")}
+ <tr><th>Tổng số đã ghi nhận</th>${["enrolled","notEnrolled","dropout","supported"].map(k=>`<th>${rows.length?num(eduSum(rows,k)):"—"}</th>`).join("")}<th>${rows.length}</th></tr>
+ </table></div><p><small>Dấu —: chưa nhập dữ liệu. Số được hỗ trợ là một nhóm trong số đối tượng ghi nhận, không cộng vào tổng. Ba trạng thái đi học, chưa ra lớp và bỏ học phải không trùng nhau. Mỗi người xếp vào một nhóm cấp học phù hợp trong một năm học. Số liệu là tổng hợp thử nghiệm, không thay thế báo cáo phổ cập giáo dục chính thức.</small></p>`;
+}
+function educationAreaSummary(){
+ if(villages.some(v=>db[v].educationError))return '<h2>Tổng hợp giáo dục địa bàn được cấp quyền</h2><p role="alert">Chưa đủ dữ liệu để tổng hợp.</p>';
+ const groups=villages.map(v=>({v,rows:eduRows(db[v])}));
+ return educationSummary({education:groups.flatMap(g=>g.rows)},"Tổng hợp giáo dục địa bàn được cấp quyền")+
+ `<p>Đã có bản ghi: ${groups.filter(g=>g.rows.length).length}/${villages.length} xóm được cấp quyền (chưa đồng nghĩa với hoàn tất báo cáo).</p><div class="scroll"><table><tr><th>Xóm</th><th>Đang đi học</th><th>Chưa ra lớp</th><th>Bỏ học</th><th>Được hỗ trợ</th><th>Nhóm đã nhập</th></tr>${groups.map(g=>`<tr><td>${esc(g.v)}</td>${["enrolled","notEnrolled","dropout","supported"].map(k=>`<td>${g.rows.length?num(eduSum(g.rows,k)):"—"}</td>`).join("")}<td>${g.rows.length}/${eduLevels.length}</td></tr>`).join("")}</table></div>`;
+}
 function stats(d){
 let y=new Date().getFullYear();
 return [
@@ -238,7 +270,7 @@ return `<div class="grid">${stats(d).map(([k,v])=>
 <h2>Thống kê đất đai</h2><div class="scroll"><table>
 <tr><th>Loại đất</th><th>Diện tích (m²)</th></tr>
 ${types.map(t=>`<tr><td>${t}</td><td>${d.land.filter(l=>l.type===t).reduce((s,l)=>s+Number(l.area),0).toLocaleString("vi-VN")}</td></tr>`).join("")}
-</table></div><h2>Thống kê biến động dân cư (tất cả thời gian)</h2><div class="scroll"><table><tr><th>Loại biến động</th><th>Số bản ghi</th></tr>${changeTypes.map(t=>`<tr><td>${t}</td><td>${d.changes.filter(x=>x.type===t).length}</td></tr>`).join("")}<tr><th>Tổng cộng</th><th>${d.changes.length}</th></tr></table></div>${agricultureSummary(d)}${welfareSummary(d)}<p><small>Biến động chỉ ghi nhận sự kiện, không tự thay đổi hồ sơ nhân khẩu. Tuổi tính theo năm sinh, chưa phải chỉ tiêu tuổi lao động chính thức.</small></p>`;
+</table></div><h2>Thống kê biến động dân cư (tất cả thời gian)</h2><div class="scroll"><table><tr><th>Loại biến động</th><th>Số bản ghi</th></tr>${changeTypes.map(t=>`<tr><td>${t}</td><td>${d.changes.filter(x=>x.type===t).length}</td></tr>`).join("")}<tr><th>Tổng cộng</th><th>${d.changes.length}</th></tr></table></div>${agricultureSummary(d)}${welfareSummary(d)}${educationSummary(d)}<p><small>Biến động chỉ ghi nhận sự kiện, không tự thay đổi hồ sơ nhân khẩu. Tuổi tính theo năm sinh, chưa phải chỉ tiêu tuổi lao động chính thức.</small></p>`;
 }
 function records(){
 let d=current();
@@ -248,6 +280,7 @@ if(page==="Đất đai")return d.land;
 if(page==="Biến động dân cư")return d.changes;
 if(page==="Nông nghiệp")return d.agriculture;
 if(page==="An sinh xã hội")return canWrite()?d.welfare:[];
+if(page==="Giáo dục")return eduRows(d);
 return d.records[page]??(d.records[page]=[]);
 }
 function field(k,label,v="",type="text",extra=""){
@@ -269,18 +302,19 @@ function render(){
 let d=current(),c=$("content");
 if(!d)return;
 let title=`<h2>${page} - Xóm ${esc($("village").value)}</h2>`;
-if(page==="Tổng quan"){c.innerHTML=title+summary(d);return}
+if(page==="Tổng quan"){c.innerHTML=title+eduYearControl()+summary(d);return}
 if(page==="Báo cáo"){
-c.innerHTML=title+summary(d)+
+c.innerHTML=title+eduYearControl()+summary(d)+
 `<h2>Tổng hợp địa bàn được cấp quyền</h2><div class="scroll"><table>
 <tr><th>Xóm</th><th>Số hộ</th><th>Nhân khẩu</th><th>Diện tích đất (m²)</th><th>Bản ghi nông nghiệp</th>${canWrite()?"<th>Hồ sơ an sinh</th>":""}</tr>
 ${villages.map(v=>`<tr><td>${esc(v)}</td><td>${db[v].homes.length}</td><td>${db[v].people.length}</td><td>${num(db[v].land.reduce((s,l)=>s+Number(l.area),0))}</td><td>${db[v].agricultureError?"Không tải được":db[v].agriculture.length}</td>${canWrite()?`<td>${db[v].welfareError?"Không tải được":db[v].welfare.length}</td>`:""}</tr>`).join("")}
 <tr><th>Tổng cộng</th><th>${villages.reduce((s,v)=>s+db[v].homes.length,0)}</th><th>${villages.reduce((s,v)=>s+db[v].people.length,0)}</th><th>${num(villages.reduce((s,v)=>s+db[v].land.reduce((t,l)=>t+Number(l.area),0),0))}</th><th>${villages.some(v=>db[v].agricultureError)?"Chưa đủ dữ liệu":villages.reduce((s,v)=>s+db[v].agriculture.length,0)}</th>${canWrite()?`<th>${villages.some(v=>db[v].welfareError)?"Chưa đủ dữ liệu":villages.reduce((s,v)=>s+db[v].welfare.length,0)}</th>`:""}</tr>
-</table></div>${welfareAreaSummary()}<button onclick="window.print()">In báo cáo</button>`;return}
+</table></div>${welfareAreaSummary()}${educationAreaSummary()}<button onclick="window.print()">In báo cáo</button>`;return}
 if(!Object.hasOwn(tables,page)){c.innerHTML=title+'<div class="card">Phân hệ chưa có bảng dữ liệu trực tuyến, tạm khóa nhập liệu.</div>';return}
 if(page==="Nông nghiệp"&&d.agricultureError){c.innerHTML=title+'<div class="card" role="alert">Không tải được dữ liệu nông nghiệp: '+esc(d.agricultureError)+'. Vui lòng tải lại trang để kiểm tra.</div>';return}
 if(page==="An sinh xã hội"&&!canWrite()){c.innerHTML=title+'<div class="card">Tài khoản này chưa được cấp quyền truy cập hồ sơ an sinh xã hội.</div>';return}
 if(page==="An sinh xã hội"&&d.welfareError){c.innerHTML=title+'<div class="card" role="alert">Không tải được dữ liệu an sinh xã hội: '+esc(d.welfareError)+'. Vui lòng tải lại trang để kiểm tra.</div>';return}
+if(page==="Giáo dục"&&d.educationError){c.innerHTML=title+'<div class="card" role="alert">Không tải được dữ liệu giáo dục: '+esc(d.educationError)+'. Vui lòng tải lại trang.</div>';return}
 let a=records(),r=a.find(x=>x.id===editId)||{},f="";
 if(page==="Hộ gia đình"){
 f=field("code","Mã hộ",r.code)+field("name","Tên chủ hộ",r.name)+
@@ -319,12 +353,24 @@ else if(page==="An sinh xã hội"){
  optionalField("notes","Ghi chú",r.notes)+
  '<p><small>Chỉ nhập thông tin giả lập. Không nhập CCCD, địa chỉ chi tiết, hồ sơ bệnh án hoặc thông tin định danh thật. Số tiền chỉ là thông tin ghi nhận, chưa phải số liệu quyết toán.</small></p>';
 }
+else if(page==="Giáo dục"){
+ f=field("year","Năm bắt đầu năm học (ví dụ 2026 cho 2026–2027)",r.year??eduYear,"number",'min="1900" max="2200" step="1"')+
+ select("level","Cấp học / nhóm",eduLevels,r.level)+
+ field("enrolled","Số đang đi học",r.enrolled??0,"number",'min="0" step="1" max="2147483647"')+
+ field("notEnrolled","Số chưa ra lớp (không gồm người bỏ học)",r.notEnrolled??0,"number",'min="0" step="1" max="2147483647"')+
+ field("dropout","Số bỏ học",r.dropout??0,"number",'min="0" step="1" max="2147483647"')+
+ field("supported","Số được hỗ trợ khuyến học",r.supported??0,"number",'min="0" step="1" max="2147483647"')+
+ dateField("date","Ngày cập nhật",r.date||todayISO())+
+ optionalField("notes","Ghi chú tổng hợp",r.notes)+
+ '<p><small>Mỗi cấp học chỉ có một bản ghi trong một năm học tại một xóm. Nhập số nguyên, không kèm dấu chấm phân cách. Chỉ nhập số liệu giả lập, không nhập tên trẻ em hoặc thông tin nhận dạng trong ghi chú.</small></p>';
+}
 function detail(x){
+ if(page==="Giáo dục")return `<b>${esc(x.level)} · Năm học ${yearLabel(x.year)}</b><p>Đang đi học: ${num(x.enrolled)} · Chưa ra lớp: ${num(x.notEnrolled)} · Bỏ học: ${num(x.dropout)}</p><p>Được hỗ trợ: ${num(x.supported)} · Ngày cập nhật: ${esc(dateDisplay(x.date))}</p>${x.notes?"<p>Ghi chú: "+esc(x.notes)+"</p>":""}`;
  if(page==="An sinh xã hội")return `<b>${esc(x.name)}</b><p>Loại đối tượng: ${esc(x.kind)} · Nhóm: ${esc(x.category)}</p><p>Trạng thái: ${esc(x.state)} · Ngày cập nhật: ${esc(dateDisplay(x.date))}</p>${x.support||x.amount!=null?`<p>${x.support?"Nội dung hỗ trợ: "+esc(x.support):""}${x.amount!=null?(x.support?" · ":"")+"Số tiền ghi nhận: "+num(x.amount)+" đồng":""}</p>`:""}${x.notes?`<p>Ghi chú: ${esc(x.notes)}</p>`:""}`;
  if(page==="Nông nghiệp")return `<b>${esc(x.name)}</b><p>Nhóm: ${esc(x.group)} · Sản phẩm: ${esc(x.product)}</p><p>Quy mô: ${num(x.quantity)} ${esc(x.unit)}${x.output!=null?" · Sản lượng: "+num(x.output)+" "+esc(x.outputUnit):""}</p><p>Ngày cập nhật: ${esc(dateDisplay(x.date))}${x.notes?" · Ghi chú: "+esc(x.notes):""}</p>`;
  return `<b>${esc(x.name||x.type)}</b><p>${Object.entries(x).filter(([k,v])=>!["id","name","home","year"].includes(k)&&v!=null&&v!=="").map(([k,v])=>k==="area"?esc(num(v))+" m²":k==="birth"||k==="date"?esc(dateDisplay(v)):esc(v)).join(" · ")}${x.home?" · Hộ: "+esc(d.homes.find(h=>h.id===x.home)?.name||""):""}</p>`;
 }
-c.innerHTML=title+(canWrite()?`<div class="card"><h3>${editId?"Sửa thông tin":"Thêm mới"}</h3>
+c.innerHTML=title+(page==="Giáo dục"?eduYearControl():"")+(canWrite()?`<div class="card"><h3>${editId?"Sửa thông tin":"Thêm mới"}</h3>
 <form id="form">${f}<button type="submit">Lưu thông tin</button>
 <button type="button" onclick="editId=null;render()">Hủy</button></form></div>`:`<div class="card">Chế độ chỉ xem – không được thêm, sửa hoặc xóa dữ liệu.</div>`)+`
 <input id="search" placeholder="Tìm kiếm..." oninput="searchRows()">
@@ -332,7 +378,7 @@ c.innerHTML=title+(canWrite()?`<div class="card"><h3>${editId?"Sửa thông tin"
 ${detail(x)}
 ${canWrite()?`<button onclick="edit('${x.id}')">Sửa</button>
 <button onclick="removeRecord('${x.id}')">Xóa</button>`:""}
-</div>`).join("")||'<div class="card">Chưa có dữ liệu.</div>'}</div>`+(page==="Nông nghiệp"?agricultureSummary(d):page==="An sinh xã hội"?welfareSummary(d):"");
+</div>`).join("")||'<div class="card">Chưa có dữ liệu.</div>'}</div>`+(page==="Nông nghiệp"?agricultureSummary(d):page==="An sinh xã hội"?welfareSummary(d):page==="Giáo dục"?educationSummary(d):"");
 if(!canWrite())return;
 $("form").onsubmit=e=>{
 e.preventDefault();
@@ -355,6 +401,13 @@ try{
    if(!obj.name.trim())throw Error("Tên đối tượng không được để trống.");
    if(["Hộ nghèo","Hộ cận nghèo"].includes(obj.category)&&obj.kind!=="Hộ gia đình")throw Error("Nhóm hộ nghèo hoặc hộ cận nghèo phải chọn loại đối tượng Hộ gia đình.");
    payload={village_id,beneficiary_name:obj.name.trim(),beneficiary_type:obj.kind,category:obj.category,support_name:obj.support.trim()||null,amount:obj.amount.trim()===""?null:checkedQty(obj.amount,"Số tiền hỗ trợ"),update_date:dateISO(obj.date),status:obj.state,notes:obj.notes.trim()||null};
+ }
+ else if(page==="Giáo dục"){
+   const year=countValue(obj.year,"Năm học"),enrolled=countValue(obj.enrolled,"Số đang đi học"),not_enrolled_count=countValue(obj.notEnrolled,"Số chưa ra lớp"),dropout_count=countValue(obj.dropout,"Số bỏ học"),supported_count=countValue(obj.supported,"Số được hỗ trợ");
+   if(year<1900||year>2200)throw Error("Năm học không hợp lệ.");
+   if(supported_count>enrolled+not_enrolled_count+dropout_count)throw Error("Số được hỗ trợ không được lớn hơn tổng số đối tượng ghi nhận.");
+   if(d.education.some(x=>x.year===year&&x.level===obj.level&&x.id!==id))throw Error("Cấp học này đã có dữ liệu trong năm học; hãy dùng nút Sửa.");
+   payload={village_id,school_year:year,education_level:obj.level,enrolled_count:enrolled,not_enrolled_count,dropout_count,supported_count,update_date:dateISO(obj.date),notes:obj.notes.trim()||null};
  }
 }catch(e){alert(e.message);return;}
 mutate(()=> (id?supabaseClient.from(table).update(payload).eq('id',id):supabaseClient.from(table).insert(payload)).select('*'),table);
