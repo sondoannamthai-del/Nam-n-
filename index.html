@@ -44,7 +44,7 @@ label{font-weight:bold}
 <div>UBND XÃ NAM ĐÀN - TỈNH NGHỆ AN</div>
 <h1>XÓM SỐ</h1>
 <div>Quản lý dân cư và điều hành xóm</div>
-<p>PHIÊN BẢN THỬ NGHIỆM 2.3</p>
+<p>PHIÊN BẢN THỬ NGHIỆM 2.4</p>
 </header>
 <main><p><strong>Chỉ dùng dữ liệu giả lập – chưa được phê duyệt lưu dữ liệu dân cư thật.</strong></p><div id="login" class="card"><h2>Đăng nhập</h2><form id="loginForm"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Mật khẩu</label><input name="password" type="password" required autocomplete="current-password"><button>Đăng nhập</button></form></div><p id="status" role="status"></p><section id="app" hidden><div class="card"><span id="account"></span> <button id="refreshBtn" onclick="refreshData()">Làm mới dữ liệu</button> <button onclick="logout()">Đăng xuất</button><p><small id="syncInfo">Dữ liệu tải khi đăng nhập; nhấn Làm mới dữ liệu để nhận thay đổi từ thiết bị khác.</small></p></div>
 <label>Chọn địa bàn quản lý</label>
@@ -503,13 +503,16 @@ return [
 ["Trẻ dưới 16 tuổi",d.people.filter(p=>p.year&&y-p.year<16).length],
 ["Hộ nghèo",d.homes.filter(h=>h.type==="Hộ nghèo").length]
 ]}
-function summary(d){
+function basicSummary(d){
 return `<div class="grid">${stats(d).map(([k,v])=>
 `<div class="card">${k}<div class="num">${v}</div></div>`).join("")}</div>
 <h2>Thống kê đất đai</h2><div class="scroll"><table>
 <tr><th>Loại đất</th><th>Diện tích (m²)</th></tr>
 ${types.map(t=>`<tr><td>${t}</td><td>${d.land.filter(l=>l.type===t).reduce((s,l)=>s+Number(l.area),0).toLocaleString("vi-VN")}</td></tr>`).join("")}
-</table></div><h2>Thống kê biến động dân cư (tất cả thời gian)</h2><div class="scroll"><table><tr><th>Loại biến động</th><th>Số bản ghi</th></tr>${changeTypes.map(t=>`<tr><td>${t}</td><td>${d.changes.filter(x=>x.type===t).length}</td></tr>`).join("")}<tr><th>Tổng cộng</th><th>${d.changes.length}</th></tr></table></div>${agricultureSummary(d)}${welfareSummary(d)}${educationSummary(d)}${militarySummary(d)}${financeSummary(d)}${cultureSummary(d)}${infraSummary(d)}${incidentSummary(d)}${taskSummary(d)}<p><small>Biến động chỉ ghi nhận sự kiện, không tự thay đổi hồ sơ nhân khẩu. Tuổi tính theo năm sinh, chưa phải chỉ tiêu tuổi lao động chính thức.</small></p>`;
+</table></div><h2>Thống kê biến động dân cư (tất cả thời gian)</h2><div class="scroll"><table><tr><th>Loại biến động</th><th>Số bản ghi</th></tr>${changeTypes.map(t=>`<tr><td>${t}</td><td>${d.changes.filter(x=>x.type===t).length}</td></tr>`).join("")}<tr><th>Tổng cộng</th><th>${d.changes.length}</th></tr></table></div><p><small>Biến động chỉ ghi nhận sự kiện, không tự thay đổi hồ sơ nhân khẩu. Tuổi tính theo năm sinh, chưa phải chỉ tiêu tuổi lao động chính thức.</small></p>`;
+}
+function summary(d){
+ return basicSummary(d)+agricultureSummary(d)+welfareSummary(d)+educationSummary(d)+militarySummary(d)+financeSummary(d)+cultureSummary(d)+infraSummary(d)+incidentSummary(d)+taskSummary(d);
 }
 function records(){
 let d=current();
@@ -543,18 +546,118 @@ return `<label>${label}</label><select name="${k}">${arr.map(t=>`<option ${t===v
 function homeField(v){
 return `<label>Hộ gia đình</label><select name="home" required><option value="">Chọn hộ</option>${current().homes.map(h=>`<option value="${esc(h.id)}" ${h.id===v?"selected":""}>${esc(h.name)}</option>`).join("")}</select>`;
 }
+function areaReport(){
+ const authorized=villages.map(v=>db[v]);
+ const combined={homes:authorized.flatMap(d=>d.homes),people:authorized.flatMap(d=>d.people),land:authorized.flatMap(d=>d.land),changes:authorized.flatMap(d=>d.changes),agriculture:authorized.flatMap(d=>d.agriculture),agricultureError:authorized.some(d=>d.agricultureError)?"Chưa đủ dữ liệu để tổng hợp":null};
+ return `<h2>Tổng hợp địa bàn được cấp quyền</h2><div class="scroll"><table>
+<tr><th>Xóm</th><th>Số hộ</th><th>Nhân khẩu</th><th>Diện tích đất (m²)</th><th>Bản ghi nông nghiệp</th>${canWrite()?"<th>Hồ sơ an sinh</th>":""}</tr>
+${villages.map(v=>`<tr><td>${esc(v)}</td><td>${db[v].homes.length}</td><td>${db[v].people.length}</td><td>${num(db[v].land.reduce((s,l)=>s+Number(l.area),0))}</td><td>${db[v].agricultureError?"Không tải được":db[v].agriculture.length}</td>${canWrite()?`<td>${db[v].welfareError?"Không tải được":db[v].welfare.length}</td>`:""}</tr>`).join("")}
+<tr><th>Tổng cộng</th><th>${villages.reduce((s,v)=>s+db[v].homes.length,0)}</th><th>${villages.reduce((s,v)=>s+db[v].people.length,0)}</th><th>${num(villages.reduce((s,v)=>s+db[v].land.reduce((t,l)=>t+Number(l.area),0),0))}</th><th>${villages.some(v=>db[v].agricultureError)?"Chưa đủ dữ liệu":villages.reduce((s,v)=>s+db[v].agriculture.length,0)}</th>${canWrite()?`<th>${villages.some(v=>db[v].welfareError)?"Chưa đủ dữ liệu":villages.reduce((s,v)=>s+db[v].welfare.length,0)}</th>`:""}</tr>
+</table></div><h2>Chỉ tiêu dân cư toàn phạm vi được cấp quyền</h2>${basicSummary(combined)}${agricultureSummary(combined)}${welfareAreaSummary()}${educationAreaSummary()}${militaryAreaSummary()}${financeAreaSummary()}${cultureAreaSummary()}${infraAreaSummary()}${incidentAreaSummary()}${taskAreaSummary()}`;
+}
+// Export aggregate reports only. All user-entered text is encoded as inline text, never Excel formulas.
+const xmlEsc=v=>String(v??"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]));
+function reportRows(html){
+ const template=document.createElement("template");template.innerHTML=html;
+ const rows=[];
+ function visit(el){
+  if(el.tagName==="TABLE"){
+   for(const tr of el.rows){
+    const cells=[];let col=0;
+    const header=tr===el.rows[0];
+    // Text in leading label columns remains text, even when a user has chosen a numeric fund/product name.
+    const labels=[...el.rows[0].cells].map(c=>c.textContent.trim());
+    for(const td of tr.cells){
+     const v=td.textContent.trim(),span=td.colSpan||1;
+     const numeric=!header&&col>0&&!/^(Quỹ|Sản phẩm|Cây trồng)/.test(labels[col]||"")&&span===1;
+     cells.push({v,style:header||td.tagName==="TH"?2:0,numeric,span});col+=span;
+    }
+    rows.push({cells});
+   }
+   rows.push({cells:[]});return;
+  }
+  if(el.classList.contains("grid")){
+   rows.push({cells:[{v:"Chỉ tiêu dân cư",style:2},{v:"Kết quả ghi nhận",style:2}]});
+   for(const card of el.children){
+    const val=card.querySelector(".num");
+    if(val)rows.push({cells:[{v:card.firstChild.textContent.trim(),style:0},{v:val.textContent.trim(),numeric:true,style:0}]});
+   }
+   rows.push({cells:[]});return;
+  }
+  if(/^H[1-6]$/.test(el.tagName)){rows.push({wide:true,cells:[{v:el.textContent.trim(),style:1}]});return;}
+  if(el.tagName==="P"){rows.push({wide:true,cells:[{v:el.textContent.trim(),style:0}]});return;}
+  for(const child of el.children)visit(child);
+ }
+ for(const child of template.content.children)visit(child);
+ return rows;
+}
+function reportSheets(includeArea){
+ if(!profile?.active||!current()||!villages.includes($("village").value)||page!=="Báo cáo"||busy)throw Error("Hãy mở trang Báo cáo từ tài khoản được cấp quyền.");
+ const scope=includeArea?villages.join(", "):$("village").value;
+ const meta=[["XÓM SỐ NAM ĐÀN – BÁO CÁO THỬ NGHIỆM"],["Chỉ sử dụng số liệu giả lập; không phải báo cáo chính thức."],["Phạm vi",scope],["Xóm đang chọn",$("village").value],["Thời điểm xuất",new Date().toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"})],["Đồng bộ",$("syncInfo").textContent||"Dữ liệu tải gần nhất"],["Năm học",yearLabel(eduYear)],["Năm văn hóa",cultureYear],...(canWrite()?[["Năm quân sự",milYear],["Kỳ thu chi",financePeriod()],["Năm vấn đề cộng đồng",incidentYear],["Năm giao công việc",taskYear]]:[]),["Lưu ý","Chỉ xuất các thống kê đã được cấp quyền, không xuất hồ sơ cá nhân. Dấu — giữ nguyên nghĩa chưa có dữ liệu hoặc không xác định. Tổng hợp địa bàn chỉ gồm các xóm được cấp quyền. Các kỳ thống kê theo từng phân hệ; số liệu không nhất thiết cùng kỳ."]];
+ const sheets=[{name:"Thông tin",rows:meta.map((r,i)=>({wide:r.length===1,cells:r.map((v,j)=>({v,style:i===0?1:j===0?2:0}))}))},{name:"Xóm đang chọn",rows:reportRows('<h2>Báo cáo xóm '+esc($("village").value)+'</h2>'+summary(current()))}];
+ if(includeArea)sheets.push({name:"Tổng hợp địa bàn",rows:reportRows(areaReport())});
+ return sheets;
+}
+function xlCol(n){let s="";for(n++;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;}
+function xlNumber(v){
+ const s=String(v).trim(),pct=s.endsWith("%"),raw=pct?s.slice(0,-1):s;
+ if(!/^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/.test(raw))return null;
+ const normalized=raw.replace(/\./g,"").replace(",",".");
+ // Excel preserves at most 15 significant digits. Keep larger totals exact as text.
+ if(normalized.replace(/[-.]/g,"").replace(/^0+/,"").length>15)return null;
+ const n=Number(normalized);return Number.isFinite(n)?{n:pct?n/100:n,pct}:null;
+}
+function sheetXml(rows){
+ const width=Math.max(2,...rows.map(r=>r.cells.reduce((n,c)=>n+(c.span||1),0)));
+ const merges=[];
+ const xmlRows=rows.map((row,i)=>{
+  const rn=i+1;let col=0;
+  const cells=row.cells.map(c=>{
+   const ref=xlCol(col)+rn,span=row.wide?width:(c.span||1);if(span>1)merges.push(ref+":"+xlCol(col+span-1)+rn);col+=span;
+   const value=c.numeric?xlNumber(c.v):null;
+   if(value)return '<c r="'+ref+'" s="'+(value.pct?(c.style===2?6:4):(c.style===2?5:3))+'"><v>'+value.n+'</v></c>';
+   return '<c r="'+ref+'" s="'+(c.style||0)+'" t="inlineStr"><is><t xml:space="preserve">'+xmlEsc(c.v)+'</t></is></c>';
+  }).join("");
+  const height=row.wide?Math.max(24,Math.min(180,18*Math.ceil(String(row.cells[0]?.v||"").length/Math.max(35,width*15)))):Math.max(23,Math.min(120,17*Math.max(1,...row.cells.map(c=>Math.ceil(String(c.v).length/24)))));
+  return '<row r="'+rn+'" ht="'+height+'" customHeight="1">'+cells+'</row>';
+ }).join("");
+ return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols><col min="1" max="1" width="40" customWidth="1"/><col min="2" max="'+width+'" width="25" customWidth="1"/></cols><sheetData>'+xmlRows+'</sheetData>'+(merges.length?'<mergeCells count="'+merges.length+'">'+merges.map(m=>'<mergeCell ref="'+m+'"/>').join("")+'</mergeCells>':"")+'</worksheet>';
+}
+const xlStyles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.##"/><numFmt numFmtId="165" formatCode="0.##%"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF176B45"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7">'+[[0,0,0],[0,1,2],[0,1,2],[164,0,0],[165,0,0],[164,1,2],[165,1,2]].map(([n,f,b])=>'<xf numFmtId="'+n+'" fontId="'+f+'" fillId="'+b+'" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1" applyFont="1" applyFill="1"><alignment vertical="center" wrapText="1"/></xf>').join("")+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+function zipStore(files){
+ const enc=new TextEncoder(),chunks=[],central=[];let offset=0;
+ const crc=bytes=>{let c=0xffffffff;for(const b of bytes){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;};
+ for(const [name,value] of Object.entries(files)){
+  const n=enc.encode(name),data=enc.encode(value),checksum=crc(data),local=new Uint8Array(30+n.length),l=new DataView(local.buffer);
+  l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(12,33,true);l.setUint32(14,checksum,true);l.setUint32(18,data.length,true);l.setUint32(22,data.length,true);l.setUint16(26,n.length,true);local.set(n,30);
+  const c=new Uint8Array(46+n.length),v=new DataView(c.buffer);v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);v.setUint16(14,33,true);v.setUint32(16,checksum,true);v.setUint32(20,data.length,true);v.setUint32(24,data.length,true);v.setUint16(28,n.length,true);v.setUint32(42,offset,true);c.set(n,46);central.push(c);chunks.push(local,data);offset+=local.length+data.length;
+ }
+ const size=central.reduce((s,x)=>s+x.length,0),end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,central.length,true);e.setUint16(10,central.length,true);e.setUint32(12,size,true);e.setUint32(16,offset,true);return new Blob([...chunks,...central,end],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+function workbook(sheets){
+ const f={},ns="http://schemas.openxmlformats.org",rns=ns+"/officeDocument/2006/relationships";
+ f["[Content_Types].xml"]='<?xml version="1.0" encoding="UTF-8"?><Types xmlns="'+ns+'/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((s,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join("")+'</Types>';
+ f["_rels/.rels"]='<Relationships xmlns="'+ns+'/package/2006/relationships"><Relationship Id="rId1" Type="'+rns+'/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+ f["xl/workbook.xml"]='<workbook xmlns="'+ns+'/spreadsheetml/2006/main" xmlns:r="'+rns+'"><sheets>'+sheets.map((s,i)=>'<sheet name="'+xmlEsc(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join("")+'</sheets></workbook>';
+ f["xl/_rels/workbook.xml.rels"]='<Relationships xmlns="'+ns+'/package/2006/relationships">'+sheets.map((s,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rns+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join("")+'<Relationship Id="rId'+(sheets.length+1)+'" Type="'+rns+'/styles" Target="styles.xml"/></Relationships>';
+ f["xl/styles.xml"]=xlStyles;sheets.forEach((s,i)=>f["xl/worksheets/sheet"+(i+1)+".xml"]=sheetXml(s.rows));return zipStore(f);
+}
+function downloadReport(includeArea){
+ try{
+  const sheets=reportSheets(includeArea),blob=workbook(sheets),url=URL.createObjectURL(blob),a=document.createElement("a");
+  const scope=includeArea?"Dia_ban":$("village").value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9_-]+/g,"_");
+  a.href=url;a.download="XOM_SO_Bao_cao_"+scope+"_"+todayISO()+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }catch(e){alert("Không xuất được báo cáo: "+e.message);}
+}
+
 function render(){
 let d=current(),c=$("content");
 if(!d)return;
 let title=`<h2>${page} - Xóm ${esc($("village").value)}</h2>`;
 if(page==="Tổng quan"){c.innerHTML=title+eduYearControl()+militaryYearControl()+financeControl()+cultureYearControl()+incidentYearControl()+taskYearControl()+summary(d);return}
 if(page==="Báo cáo"){
-c.innerHTML=title+eduYearControl()+militaryYearControl()+financeControl()+cultureYearControl()+incidentYearControl()+taskYearControl()+summary(d)+
-`<h2>Tổng hợp địa bàn được cấp quyền</h2><div class="scroll"><table>
-<tr><th>Xóm</th><th>Số hộ</th><th>Nhân khẩu</th><th>Diện tích đất (m²)</th><th>Bản ghi nông nghiệp</th>${canWrite()?"<th>Hồ sơ an sinh</th>":""}</tr>
-${villages.map(v=>`<tr><td>${esc(v)}</td><td>${db[v].homes.length}</td><td>${db[v].people.length}</td><td>${num(db[v].land.reduce((s,l)=>s+Number(l.area),0))}</td><td>${db[v].agricultureError?"Không tải được":db[v].agriculture.length}</td>${canWrite()?`<td>${db[v].welfareError?"Không tải được":db[v].welfare.length}</td>`:""}</tr>`).join("")}
-<tr><th>Tổng cộng</th><th>${villages.reduce((s,v)=>s+db[v].homes.length,0)}</th><th>${villages.reduce((s,v)=>s+db[v].people.length,0)}</th><th>${num(villages.reduce((s,v)=>s+db[v].land.reduce((t,l)=>t+Number(l.area),0),0))}</th><th>${villages.some(v=>db[v].agricultureError)?"Chưa đủ dữ liệu":villages.reduce((s,v)=>s+db[v].agriculture.length,0)}</th>${canWrite()?`<th>${villages.some(v=>db[v].welfareError)?"Chưa đủ dữ liệu":villages.reduce((s,v)=>s+db[v].welfare.length,0)}</th>`:""}</tr>
-</table></div>${welfareAreaSummary()}${educationAreaSummary()}${militaryAreaSummary()}${financeAreaSummary()}${cultureAreaSummary()}${infraAreaSummary()}${incidentAreaSummary()}${taskAreaSummary()}<button onclick="window.print()">In báo cáo</button>`;return}
+c.innerHTML=title+'<div class="card"><h3>Xuất báo cáo</h3><button onclick="downloadReport(false)">Xuất Excel – xóm đang chọn</button> <button onclick="downloadReport(true)">Xuất Excel – địa bàn được cấp quyền</button> <button onclick="window.print()">In báo cáo / lưu PDF</button><p><small>File Excel (.xlsx) chỉ chứa số liệu tổng hợp theo các kỳ đã chọn dưới đây, không xuất danh sách cá nhân. Hãy làm mới dữ liệu trước khi xuất. Số liệu giả lập.</small></p></div>'+eduYearControl()+militaryYearControl()+financeControl()+cultureYearControl()+incidentYearControl()+taskYearControl()+summary(d)+areaReport();return}
 if(!Object.hasOwn(tables,page)){c.innerHTML=title+'<div class="card">Phân hệ chưa có bảng dữ liệu trực tuyến, tạm khóa nhập liệu.</div>';return}
 if(page==="Nông nghiệp"&&d.agricultureError){c.innerHTML=title+'<div class="card" role="alert">Không tải được dữ liệu nông nghiệp: '+esc(d.agricultureError)+'. Vui lòng tải lại trang để kiểm tra.</div>';return}
 if(page==="An sinh xã hội"&&!canWrite()){c.innerHTML=title+'<div class="card">Tài khoản này chưa được cấp quyền truy cập hồ sơ an sinh xã hội.</div>';return}
