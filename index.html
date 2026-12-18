@@ -177,7 +177,7 @@ tr:nth-child(odd) td{background:#f7faf8}
 <body>
 <header><div class="brand">
  <div class="brand-name"><div class="brand-mark" aria-hidden="true">XS</div><div><h1>XÓM SỐ</h1><p class="agency">UBND XÃ NAM ĐÀN · TỈNH NGHỆ AN</p></div></div>
- <div class="version">Thử nghiệm 2.8.1</div>
+ <div class="version">Thử nghiệm 2.9</div>
 </div></header>
 <main>
  <p class="notice"><strong>Chỉ dùng dữ liệu giả lập – chưa được phê duyệt lưu dữ liệu dân cư thật.</strong></p>
@@ -198,7 +198,7 @@ const modules=[
 "Đất đai","Biến động dân cư","Nông nghiệp",
 "An sinh xã hội","Giáo dục","Quân sự",
 "Thu chi","Văn hóa","Hạ tầng",
-"An ninh - môi trường","Công việc","Báo cáo","Quản trị tài khoản","Đổi mật khẩu","Nhật ký hoạt động"
+"An ninh - môi trường","Công việc","Báo cáo","Quản trị tài khoản","Đổi mật khẩu","Nhật ký hoạt động","Nhập Excel"
 ];
 const changeTypes=["Sinh","Chết","Chuyển đến","Chuyển đi","Khác"];
 const agricultureGroups=["Trồng trọt","Chăn nuôi","Thủy sản","Lâm nghiệp","Khác"];
@@ -260,7 +260,7 @@ const taskAdmin=()=>canWrite()&&profile.role==="admin";
 const status=t=>$("status").textContent=t;
 function menuMarkup(){
  const groups=[["Điều hành",["Tổng quan","Công việc","Báo cáo"]],["Dân cư và kinh tế",["Hộ gia đình","Nhân khẩu","Đất đai","Biến động dân cư","Nông nghiệp","Thu chi"]],["Văn hóa và xã hội",["An sinh xã hội","Giáo dục","Văn hóa"]],["Hạ tầng và cộng đồng",["Hạ tầng","An ninh - môi trường","Quân sự"]]];
- groups.push(["Hệ thống",taskAdmin()?["Quản trị tài khoản","Nhật ký hoạt động","Đổi mật khẩu"]:["Đổi mật khẩu"]]);
+ groups.push(["Hệ thống",taskAdmin()?["Quản trị tài khoản","Nhật ký hoạt động","Nhập Excel","Đổi mật khẩu"]:canWrite()?["Nhập Excel","Đổi mật khẩu"]:["Đổi mật khẩu"]]);
  return groups.map(([name,items])=>'<div class="nav-group">'+esc(name)+'</div>'+items.map(m=>`<button data-page="${esc(m)}" onclick="go(${modules.indexOf(m)})" ${m===page?'aria-current="page"':''}>${esc(m)}</button>`).join("")).join("");
 }
 function toggleMenu(open){
@@ -269,7 +269,7 @@ function toggleMenu(open){
  sidebar.classList.toggle("menu-open",next);toggle.setAttribute("aria-expanded",String(next));
 }
 function updateMenu(){document.querySelectorAll("#menu button[data-page]").forEach(b=>{if(b.dataset.page===page)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});}
-function go(i){if(busy||!modules[i]||(["Quản trị tài khoản","Nhật ký hoạt động"].includes(modules[i])&&!taskAdmin()))return;page=modules[i];accountEdit=-1;managedAccounts=null;editId=null;toggleMenu(false);render();if(typeof window!=="undefined")window.scrollTo(0,0);}
+function go(i){if(busy||!modules[i]||(modules[i]==="Nhập Excel"&&!canWrite())||(["Quản trị tài khoản","Nhật ký hoạt động"].includes(modules[i])&&!taskAdmin()))return;importPending=null;page=modules[i];accountEdit=-1;managedAccounts=null;editId=null;toggleMenu(false);render();if(typeof window!=="undefined")window.scrollTo(0,0);}
 
 function current(){return db[$("village").value]}
 async function all(table,filter){let rows=[];for(let offset=0;;offset+=500){let q=supabaseClient.from(table).select('*').order('id').range(offset,offset+499);if(filter)q=filter(q);let {data,error}=await q;if(error)throw error;rows.push(...data);if(data.length<500)return rows;}}
@@ -344,7 +344,7 @@ async function refreshData(){
  finally{lockUI(false)}
 }
 async function start(){try{let {data,error}=await supabaseClient.auth.getUser();if(error||!data.user)return;let r=await supabaseClient.from('profiles').select('full_name,role,active,village_id').eq('id',data.user.id).single();if(r.error||!r.data.active)throw Error('Tài khoản chưa được cấp quyền hoặc đã khóa');profile=r.data;await load();$("account").textContent=profile.full_name+' – '+({admin:'Quản trị xã',village:'Trưởng xóm',viewer:'Chỉ xem'}[profile.role]||'Không xác định');$("menu").innerHTML=menuMarkup();$("login").hidden=true;$("app").hidden=false;toggleMenu(false);render();status(villages.some(v=>db[v].agricultureError||db[v].welfareError||db[v].educationError||db[v].militaryError||db[v].financeError||db[v].cultureError||db[v].infraError||db[v].incidentError||db[v].taskError)?'Đã tải dữ liệu chính; một số phân hệ chưa tải được.':'Đã tải dữ liệu trực tuyến');}catch(e){status(e.message);await logout(false);}}
-async function logout(clear=true){if(busy)return;$("app").hidden=true;$("content").innerHTML='';$("login").hidden=false;db={};profile=null;page="Tổng quan";editId=null;dashboardScope="one";managedAccounts=null;accountEdit=-1;await supabaseClient.auth.signOut();if(clear)status('Đã đăng xuất');}
+async function logout(clear=true){if(busy)return;$("app").hidden=true;$("content").innerHTML='';$("login").hidden=false;db={};profile=null;importPending=null;page="Tổng quan";editId=null;dashboardScope="one";managedAccounts=null;accountEdit=-1;await supabaseClient.auth.signOut();if(clear)status('Đã đăng xuất');}
 $("loginForm").onsubmit=async e=>{e.preventDefault();let f=e.target,b=f.querySelector('button');b.disabled=true;try{let {error}=await supabaseClient.auth.signInWithPassword({email:loginIdentifier(f.email.value),password:f.password.value});if(error)throw error;f.reset();await start();}catch(e){status(e.message)}finally{b.disabled=false}};
 function rMissingDuplicate(e,table){return table==="education"&&e?.code==="23505"}
 async function mutate(action,table,operation="upsert"){
@@ -894,6 +894,7 @@ let d=current(),c=$("content");
 if(!d)return;
 updateMenu();
 if(page==="Quản trị tài khoản"){c.innerHTML='<h2 class="page-title">Quản trị tài khoản</h2>'+accountMarkup();return}
+if(page==="Nhập Excel"){c.innerHTML='<h2 class="page-title">Nhập Excel</h2>'+importMarkup();return}
 if(page==="Nhật ký hoạt động"){c.innerHTML='<h2 class="page-title">Nhật ký hoạt động</h2>'+auditMarkup();return}
 if(page==="Đổi mật khẩu"){c.innerHTML='<h2 class="page-title">Đổi mật khẩu</h2>'+passwordMarkup();return}
 let title=`<h2 class="page-title">${esc(page)}<span>Xóm ${esc($("village").value)}</span></h2>`;
@@ -1251,6 +1252,154 @@ async function loadAudit(e){
   const {data,error}=await q;if(error)throw error;
   $("auditResult").innerHTML=auditResults(data||[]);
  }catch(err){$("auditResult").textContent="Không tải được nhật ký. Kiểm tra cài đặt cơ sở dữ liệu và quyền truy cập."}finally{lockUI(false)}
+}
+
+const importHeaders={households:["Mã hộ","Tên chủ hộ","Địa chỉ","Phân loại hộ","Ghi chú"],people:["Mã hộ","Họ và tên","Ngày sinh","Giới tính","Nghề nghiệp"]};
+let importPending=null;
+function importMarkup(){
+ if(!canWrite())return '<div class="card">Không được cấp quyền nhập dữ liệu.</div>';
+ importPending=null;
+ return '<div class="card"><h3>Nhập dữ liệu Excel – '+esc($("village").value)+'</h3><p><small>Chỉ dữ liệu giả lập. Nhập hộ gia đình trước, nhân khẩu sau. Mỗi lần tối đa 500 dòng, file .xlsx tối đa 5 MB; không đổi hàng tiêu đề hoặc dùng công thức. Mã hộ định dạng Text, ngày sinh DD/MM/YYYY.</small></p><label for="importKind">Phân hệ</label><select id="importKind" onchange="resetImport()"><option value="households">Hộ gia đình</option><option value="people">Nhân khẩu</option></select><button class="secondary" onclick="downloadImportTemplate()">Tải mẫu Excel</button><label for="importFile">Chọn file Excel đã điền</label><input type="file" id="importFile" accept=".xlsx" onchange="resetImport(false)"><button onclick="previewImport()">Kiểm tra và xem trước</button></div><div id="importResult" class="card" aria-live="polite"><p class="dash-empty">Chưa chọn tệp.</p></div>';
+}
+function resetImport(clear=true){importPending=null;if(clear)$("importFile").value="";$("importResult").innerHTML='<p class="dash-empty">Bấm Kiểm tra và xem trước.</p>'}
+function downloadImportTemplate(){
+ if(!canWrite()||busy)return;const kind=$("importKind").value;
+ try{
+  const headers=importHeaders[kind],blob=workbook([{name:"Nhap lieu",rows:[{cells:headers.map(v=>({v,style:2}))},{cells:headers.map(()=>({v:"",style:0}))}]}]);
+  const a=document.createElement("a"),url=URL.createObjectURL(blob);a.href=url;a.download=kind==="households"?"Mau_nhap_ho_gia_dinh.xlsx":"Mau_nhap_nhan_khau.xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }catch(err){alert("Không tải được mẫu Excel.")}
+}
+function xmlDoc(text){
+ if(/<!DOCTYPE|<!ENTITY/i.test(text))throw Error("Tệp XML không được hỗ trợ.");
+ const d=new DOMParser().parseFromString(text,"application/xml");if(d.getElementsByTagName("parsererror").length)throw Error("Tệp Excel không đọc được.");return d;
+}
+const xmlNodes=(d,name)=>Array.from(d.getElementsByTagNameNS("*",name));
+async function openImportZip(file){
+ if(!file||file.size>5*1024*1024||file.size<22||!file.name.toLowerCase().endsWith(".xlsx"))throw Error("Chọn file .xlsx, tối đa 5 MB.");
+ const b=new Uint8Array(await file.arrayBuffer()),d=new DataView(b.buffer),u16=i=>d.getUint16(i,true),u32=i=>d.getUint32(i,true),dec=new TextDecoder("utf-8",{fatal:true});
+ let end=-1;for(let i=b.length-22;i>=Math.max(0,b.length-65557);i--){if(u32(i)===0x06054b50&&i+22+u16(i+20)===b.length){end=i;break}}
+ if(end<0||u16(end+4)||u16(end+6)||u16(end+8)!==u16(end+10))throw Error("Tệp Excel không đúng định dạng ZIP.");
+ const n=u16(end+10),directorySize=u32(end+12),directoryOffset=u32(end+16);if(n>200||directoryOffset+directorySize!==end)throw Error("Tệp quá phức tạp hoặc không đúng định dạng.");
+ let p=directoryOffset;const entries=new Map();
+ for(let i=0;i<n;i++){
+  if(p+46>end||u32(p)!==0x02014b50)throw Error("Tệp Excel bị lỗi.");
+  const flags=u16(p+8),method=u16(p+10),compressed=u32(p+20),size=u32(p+24),nl=u16(p+28),el=u16(p+30),cl=u16(p+32),offset=u32(p+42);
+  if(p+46+nl+el+cl>end)throw Error("Tệp Excel bị lỗi.");
+  const name=dec.decode(b.subarray(p+46,p+46+nl)); if(entries.has(name))throw Error("Tệp Excel có mục trùng.");
+  entries.set(name,{flags,method,compressed,size,offset});p+=46+nl+el+cl;
+ }
+ if(p!==end)throw Error("Tệp Excel bị lỗi.");
+ let total=0;
+ async function read(name,optional=false){
+  const x=entries.get(name);if(!x){if(optional)return null;throw Error("Thiếu thành phần "+name);}
+  const {flags,method,compressed,size,offset}=x;
+  if(flags&1||![0,8].includes(method)||size>3*1024*1024||offset+30>directoryOffset||u32(offset)!==0x04034b50)throw Error("Tệp Excel bị mã hóa hoặc quá lớn.");
+  const a=offset+30+u16(offset+26)+u16(offset+28);if(a+compressed>directoryOffset)throw Error("Tệp Excel bị lỗi.");
+  let bytes=b.subarray(a,a+compressed);
+  if(method===8){
+   if(typeof DecompressionStream==="undefined")throw Error("Trình duyệt không hỗ trợ đọc Excel; dùng Chrome hoặc Edge mới.");
+   const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();let chunks=[],len=0;
+   try {while(true){const {value,done}=await reader.read();if(done)break;len+=value.length;if(len>size||len>3*1024*1024)throw Error("Tệp giải nén vượt giới hạn.");chunks.push(value)}}
+   finally{await reader.cancel().catch(()=>{});}
+   const out=new Uint8Array(len);let at=0;for(const c of chunks){out.set(c,at);at+=c.length}bytes=out;
+  }
+  if(bytes.length!==size)throw Error("Kích thước tệp Excel không hợp lệ.");
+  total+=bytes.length;if(total>8*1024*1024)throw Error("Tệp giải nén quá lớn.");return dec.decode(bytes);
+ }
+ return read;
+}
+function importDate(v,date1904){
+ if(v.type==="n"){
+  const n=Number(v.text);if(!Number.isInteger(n)||n<0||n>100000||(!date1904&&n===60))throw Error("Ngày sinh Excel không hợp lệ.");
+  const base=date1904?Date.UTC(1904,0,1):Date.UTC(1899,11,n<60?31:30);const date=new Date(base+n*86400000).toISOString().slice(0,10);
+  return date;
+ }
+ if(/^\d{4}-\d{2}-\d{2}$/.test(v.text))return dateISO(v.text.split("-").reverse().join("/"));
+ return dateISO(v.text.replace(/^(\d)(\/)/,"0$1$2").replace(/\/(\d)\//,"/0$1/"));
+}
+async function readImportExcel(file,kind){
+ const read=await openImportZip(file);
+ const wb=xmlDoc(await read("xl/workbook.xml")),rels=xmlDoc(await read("xl/_rels/workbook.xml.rels")),sheet=xmlNodes(wb,"sheet")[0];
+ if(!sheet)throw Error("Excel chưa có trang tính.");
+ const rid=sheet.getAttribute("r:id")||sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id");
+ const relation=xmlNodes(rels,"Relationship").find(x=>x.getAttribute("Id")===rid);
+ if(!relation||relation.getAttribute("TargetMode")==="External")throw Error("Trang tính không hợp lệ.");
+ let path=relation.getAttribute("Target")||"";path=path.startsWith("/")?path.slice(1):"xl/"+path;
+ if(!/^xl\/worksheets\/sheet[0-9]+\.xml$/.test(path))throw Error("Chỉ hỗ trợ trang tính Excel thông thường.");
+ const shared=await read("xl/sharedStrings.xml",true);const ss=shared?xmlNodes(xmlDoc(shared),"si").map(x=>xmlNodes(x,"t").map(t=>t.textContent).join("")):[];
+ const date1904=["1","true"].includes(xmlNodes(wb,"workbookPr")[0]?.getAttribute("date1904"));
+ const doc=xmlDoc(await read(path)),headers=importHeaders[kind],out=[],errors=[];let header=false;
+ const rows=xmlNodes(doc,"row");
+ if(rows.length>2500)throw Error("Quá nhiều dòng; hãy giữ tối đa 500 dòng dữ liệu.");
+ for(const row of rows){
+  const line=Number(row.getAttribute("r"));if(!Number.isInteger(line)||line<1||line>1048576)throw Error("Chỉ số dòng Excel không hợp lệ.");
+  const values=Array.from({length:headers.length},()=>({text:"",type:"s"}));let message="";
+  for(const c of xmlNodes(row,"c")){
+   const ref=c.getAttribute("r")||"",m=/^([A-Z]+)(\d+)$/.exec(ref);if(!m||Number(m[2])!==line)throw Error("Địa chỉ ô Excel không hợp lệ.");
+   const col=[...m[1]].reduce((a,x)=>a*26+x.charCodeAt(0)-64,0)-1;
+   const type=c.getAttribute("t")||"n",vv=xmlNodes(c,"v")[0]?.textContent||"";let val;
+   if(xmlNodes(c,"f").length){message="Không dùng công thức trong dữ liệu.";continue}
+   if(type==="s"){if(!/^\d+$/.test(vv)||ss[Number(vv)]===undefined)throw Error("Excel có ô văn bản không hợp lệ.");val=ss[Number(vv)]}
+   else if(type==="inlineStr")val=xmlNodes(c,"t").map(t=>t.textContent).join("");
+   else if(["n","str","d"].includes(type))val=vv;
+   else {if(vv)message="Kiểu dữ liệu ô không được hỗ trợ.";continue}
+   val=val.trim();if(col>=headers.length){if(val)message="Dữ liệu nằm ngoài các cột mẫu.";continue}
+   values[col]={text:val,type};
+  }
+  if(line===1){if(header||message||headers.some((h,i)=>values[i].text!==h))throw Error("Tiêu đề không đúng mẫu; tải lại mẫu đúng phân hệ.");header=true;continue}
+  if(!header)throw Error("Thiếu tiêu đề dòng 1.");
+  if(!message&&values.every(v=>!v.text))continue;
+  if(out.length+errors.length>=500)throw Error("Mỗi lần tối đa 500 dòng.");
+  const [code,name,c3,c4,c5]=values;
+  if(code.type==="n"&&code.text)message="Mã hộ phải định dạng Text để giữ số 0 đầu.";
+  if(!code.text||!name.text)message="Thiếu mã hộ hoặc họ tên.";
+  if(values.some(v=>v.text.length>1000))message="Nội dung ô quá dài.";
+  if(kind==="households"){
+   if(!["Thông thường","Hộ nghèo","Hộ cận nghèo"].includes(c4.text))message="Phân loại hộ không hợp lệ.";
+   if(!message)out.push({line,code:code.text,name:name.text,address:c3.text,type:c4.text,notes:c5.text});
+  }else{
+   let birth;try{birth=importDate(c3,date1904);if(birth<"1900-01-01"||birth>todayISO())throw Error("Ngày sinh ngoài phạm vi.")}catch(e){message="Ngày sinh không hợp lệ."}
+   if(!["Nam","Nữ"].includes(c4.text))message="Giới tính phải là Nam hoặc Nữ.";
+   if(!message)out.push({line,code:code.text,name:name.text,birth,gender:c4.text,occupation:c5.text});
+  }
+  if(message)errors.push({line,message});
+ }
+ if(!header)throw Error("Thiếu tiêu đề mẫu.");if(!out.length&&!errors.length)throw Error("Tệp chưa có dòng dữ liệu.");return {rows:out,errors};
+}
+function importErrors(errors){
+ return '<p role="alert"><strong>Chưa nhập dữ liệu – '+errors.length+' dòng cần kiểm tra.</strong> Sửa Excel và tải lại.</p><div class="scroll"><table><thead><tr><th>Dòng Excel</th><th>Nội dung lỗi</th></tr></thead><tbody>'+errors.map(e=>'<tr><td>'+esc(e.line)+'</td><td>'+esc(e.message)+'</td></tr>').join("")+'</tbody></table></div>';
+}
+function importPreview(kind,rows){
+ return '<p><strong>'+rows.length+' dòng hợp lệ tại thời điểm kiểm tra.</strong> Địa bàn: '+esc($("village").value)+'.</p><div class="scroll" style="max-height:420px;overflow:auto"><table><thead><tr><th>Dòng</th>'+importHeaders[kind].map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+[r.line,r.code,r.name,...(kind==="households"?[r.address,r.type,r.notes]:[dateDisplay(r.birth),r.gender,r.occupation])].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div><p><button onclick="commitImport()">Xác nhận nhập '+rows.length+' dòng</button></p>';
+}
+async function importRpc(kind,village,rows,commit){
+ const {data,error}=await supabaseClient.rpc("xomso_import_v29",{p_village_id:village,p_kind:kind,p_rows:rows,p_commit:commit});if(error)throw Error(error.code==="42501"?"Không được cấp quyền nhập địa bàn này.":"Máy chủ chưa xác nhận kết quả. Kiểm tra dữ liệu và cài đặt SQL; nếu vừa lưu, làm mới trước khi thử lại.");if(!data||typeof data.ok!=="boolean")throw Error("Phản hồi máy chủ không hợp lệ.");return data;
+}
+async function previewImport(){
+ if(!canWrite()||busy||page!=="Nhập Excel")return;
+ importPending=null;const kind=$("importKind").value,village=villageRows.find(v=>v.name===$("village").value)?.id,file=$("importFile").files[0];
+ if(!village||!file){$("importResult").textContent="Chọn tệp Excel và địa bàn.";return}
+ lockUI(true);$("importKind").disabled=$("importFile").disabled=true;$("importResult").textContent="Đang đọc và kiểm tra...";
+ try{
+  const parsed=await readImportExcel(file,kind);if(parsed.errors.length){$("importResult").innerHTML=importErrors(parsed.errors);return}
+  const result=await importRpc(kind,village,parsed.rows,false);
+  if(!result.ok){$("importResult").innerHTML=importErrors(result.errors||[]);return}
+  importPending={kind,village,rows:parsed.rows};$("importResult").innerHTML=importPreview(kind,parsed.rows);
+ }catch(e){$("importResult").textContent=e.message}finally{$("importKind").disabled=$("importFile").disabled=false;lockUI(false)}
+}
+async function commitImport(){
+ if(!canWrite()||busy||page!=="Nhập Excel"||!importPending)return;
+ const p=importPending;const v=villageRows.find(v=>v.name===$("village").value)?.id;
+ if(String(v)!==String(p.village)||$("importKind").value!==p.kind){resetImport(false);return}
+ if(!confirm("Nhập "+p.rows.length+" dòng dữ liệu giả lập vào "+$("village").value+"? Không ghi đè dữ liệu cũ."))return;
+ importPending=null;lockUI(true);$("importKind").disabled=$("importFile").disabled=true;$("importResult").textContent="Đang lưu lô dữ liệu...";
+ let done=false;
+ try{
+  const result=await importRpc(p.kind,p.village,p.rows,true);
+  if(!result.ok){$("importResult").innerHTML=importErrors(result.errors||[]);return}
+  done=true;await load();$("importFile").value="";$("importResult").textContent="Đã nhập thành công "+result.count+" bản ghi. Kiểm tra tại phân hệ tương ứng và nhật ký hoạt động.";
+ }catch(e){$("importResult").textContent=done?"Đã lưu nhưng chưa tải lại được dữ liệu. Bấm Làm mới dữ liệu.":e.message}
+ finally{$("importKind").disabled=$("importFile").disabled=false;lockUI(false)}
 }
 
 function passwordMarkup(){
