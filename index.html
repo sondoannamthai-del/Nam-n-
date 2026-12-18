@@ -3,9 +3,12 @@
 <html lang="vi">
 <head><link rel="manifest" href="./manifest.json"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+// Remove the legacy app session only; new sessions are never persisted.
+try { localStorage.removeItem("sb-pnhuadxusibqkukobnik-auth-token"); } catch (_) {}
 const supabaseClient = window.supabase.createClient(
   "https://pnhuadxusibqkukobnik.supabase.co",
-  "sb_publishable_iRqVQX6KI6IotDvR6PJrVQ_91L8jYg4"
+  "sb_publishable_iRqVQX6KI6IotDvR6PJrVQ_91L8jYg4",
+  { auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false } }
 );
 </script>
 <meta name="theme-color" content="#125b3c">
@@ -174,7 +177,7 @@ tr:nth-child(odd) td{background:#f7faf8}
 <body>
 <header><div class="brand">
  <div class="brand-name"><div class="brand-mark" aria-hidden="true">XS</div><div><h1>XÓM SỐ</h1><p class="agency">UBND XÃ NAM ĐÀN · TỈNH NGHỆ AN</p></div></div>
- <div class="version">Thử nghiệm 2.8</div>
+ <div class="version">Thử nghiệm 2.8.1</div>
 </div></header>
 <main>
  <p class="notice"><strong>Chỉ dùng dữ liệu giả lập – chưa được phê duyệt lưu dữ liệu dân cư thật.</strong></p>
@@ -1271,6 +1274,7 @@ async function changePassword(e){
  if(ok){await logout(false);status("Đã đổi mật khẩu. Vui lòng đăng nhập lại.")}
 }
 
-start();
+// A new page starts at the login screen; start() is called only after password sign-in.
+window.addEventListener("pageshow",e=>{if(e.persisted)window.location.reload();});
 </script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.filter(r=>r.scope===new URL('./',location.href).href).map(r=>r.unregister()))).catch(()=>{});}</script></body></html>
