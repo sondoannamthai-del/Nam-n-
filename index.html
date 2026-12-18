@@ -174,7 +174,7 @@ tr:nth-child(odd) td{background:#f7faf8}
 <body>
 <header><div class="brand">
  <div class="brand-name"><div class="brand-mark" aria-hidden="true">XS</div><div><h1>XÓM SỐ</h1><p class="agency">UBND XÃ NAM ĐÀN · TỈNH NGHỆ AN</p></div></div>
- <div class="version">Thử nghiệm 2.7</div>
+ <div class="version">Thử nghiệm 2.7.1</div>
 </div></header>
 <main>
  <p class="notice"><strong>Chỉ dùng dữ liệu giả lập – chưa được phê duyệt lưu dữ liệu dân cư thật.</strong></p>
@@ -1160,7 +1160,10 @@ function loginIdentifier(input){
  if(!accountCode.test(value)||value.includes(".."))throw Error("Mã tài khoản gồm 3–40 ký tự: chữ thường, số, dấu chấm, gạch dưới, gạch ngang.");
  return value+ACCOUNT_SUFFIX;
 }
-function strongPassword(p){return typeof p==="string"&&p.length>=12&&new TextEncoder().encode(p).length<=72}
+const PASSWORD_SYMBOLS="!@#$%^&*()_+-=[]{};'\\:\"|<>?,./`~";
+function strongPassword(p,min=8){return typeof p==="string"&&p.length>=min&&new TextEncoder().encode(p).length<=72&&/[A-Z]/.test(p)&&/[a-z]/.test(p)&&/[0-9]/.test(p)&&[...p].some(c=>PASSWORD_SYMBOLS.includes(c))}
+function ownPasswordMin(){return profile?.role==="admin"?12:8}
+function passwordHint(min=8){return "Tối thiểu "+min+" ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt (tối đa 72 byte)."}
 async function accountCall(body){
  const {data,error}=await supabaseClient.functions.invoke("quan-tri-tai-khoan",{body});
  if(error){
@@ -1185,9 +1188,9 @@ function accountMarkup(){
  const role=r?.role||"village";
  return '<div class="card"><h3>Danh sách tài khoản</h3><button onclick="refreshAccounts()">Tải danh sách</button><p><small>Chỉ quản trị xã đang hoạt động có quyền này. Tài khoản quản trị xã được bảo vệ, không sửa hoặc khóa tại đây.</small></p>'+accountListMarkup()+'</div>'+
  '<div class="card"><h3>'+ (r?'Sửa tài khoản: '+esc(r.login||r.full_name):'Cấp tài khoản mới')+'</h3><form id="accountForm" onsubmit="saveAccount(event)">'+
- (!r?'<label for="acCode">Mã đăng nhập nội bộ</label><input id="acCode" required autocomplete="off" maxlength="40" placeholder="namthai.01" pattern="[A-Za-z0-9][A-Za-z0-9._-]{1,38}[A-Za-z0-9]"><label for="acPassword">Mật khẩu ban đầu (tối thiểu 12 ký tự)</label><input id="acPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password">':'')+
+ (!r?'<label for="acCode">Mã đăng nhập nội bộ</label><input id="acCode" required autocomplete="off" maxlength="40" placeholder="namthai.01" pattern="[A-Za-z0-9][A-Za-z0-9._-]{1,38}[A-Za-z0-9]"><label for="acPassword">Mật khẩu ban đầu (8 ký tự trở lên, có chữ hoa, chữ thường, số và ký tự đặc biệt)</label><input id="acPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password">':'')+
  '<label for="acName">Tên hiển thị</label><input id="acName" required maxlength="120" value="'+esc(r?.full_name||"")+'" autocomplete="off"><label for="acRole">Quyền</label><select id="acRole"><option value="village" '+(role==="village"?"selected":"")+'>Trưởng xóm</option><option value="viewer" '+(role==="viewer"?"selected":"")+'>Chỉ xem</option></select><label for="acVillage">Địa bàn</label><select id="acVillage" required>'+villageRows.map(v=>'<option value="'+esc(v.id)+'" '+(String(v.id)===String(r?.village_id)?"selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select><label for="acActive">Trạng thái</label><select id="acActive"><option value="true" '+(r?.active===false?"":"selected")+'>Hoạt động</option><option value="false" '+(r?.active===false?"selected":"")+'>Đã khóa</option></select><p><small>Chỉ cấp mã cá nhân và thông tin giả lập; không nhập số căn cước, số điện thoại thật. Mã nội bộ không nhận email khôi phục. Người dùng cần đổi mật khẩu sau khi nhận.</small></p><button type="submit">'+(r?'Lưu thay đổi':'Tạo tài khoản')+'</button> '+(r?'<button type="button" class="secondary" onclick="cancelAccountEdit()">Hủy</button>':'')+'</form></div>'+
- (r?.internal&&r.auth_available?'<div class="card"><h3>Đặt lại mật khẩu mã nội bộ</h3><form onsubmit="resetAccount(event)"><label for="resetPassword">Mật khẩu mới (tối thiểu 12 ký tự)</label><input id="resetPassword" type="password" autocomplete="new-password" minlength="12" maxlength="72" required><button type="submit">Đặt lại mật khẩu</button></form></div>':'');
+ (r?.internal&&r.auth_available?'<div class="card"><h3>Đặt lại mật khẩu mã nội bộ</h3><form onsubmit="resetAccount(event)"><label for="resetPassword">Mật khẩu mới (8 ký tự trở lên, có chữ hoa, chữ thường, số và ký tự đặc biệt)</label><input id="resetPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><button type="submit">Đặt lại mật khẩu</button></form></div>':'');
 }
 async function refreshAccounts(){
  if(!taskAdmin()||busy||page!=="Quản trị tài khoản")return;
@@ -1200,7 +1203,7 @@ async function saveAccount(e){
  const r=accountEdit>=0?managedAccounts?.[accountEdit]:null;
  const body={action:r?"update":"create",full_name:$("acName").value,role:$("acRole").value,village_id:$("acVillage").value,active:$("acActive").value==="true"};
  if(r){body.id=r.id;if(!confirm("Lưu thay đổi quyền hoặc trạng thái của tài khoản này?"))return;}
- else {body.code=$("acCode").value.trim().toLowerCase();body.password=$("acPassword").value;if(!accountCode.test(body.code)||body.code.includes("..")||!strongPassword(body.password)){alert("Kiểm tra mã đăng nhập và mật khẩu (ít nhất 12 ký tự, tối đa 72 byte).");return}}
+ else {body.code=$("acCode").value.trim().toLowerCase();body.password=$("acPassword").value;if(!accountCode.test(body.code)||body.code.includes("..")||!strongPassword(body.password)){alert("Kiểm tra mã đăng nhập. "+passwordHint());return}}
  lockUI(true);let ok=false;
  try{await accountCall(body);ok=true;accountEdit=-1;managedAccounts=null;render();status("Đã lưu tài khoản.")}
  catch(e){status(e.message);alert(e.message)}finally{if($("acPassword"))$("acPassword").value="";lockUI(false)}
@@ -1209,18 +1212,19 @@ async function saveAccount(e){
 async function resetAccount(e){
  e.preventDefault();if(!taskAdmin()||busy)return;
  const r=managedAccounts?.[accountEdit],password=$("resetPassword").value;
- if(!r?.internal||!strongPassword(password)){alert("Mật khẩu cần ít nhất 12 ký tự (tối đa 72 byte).");return}
+ if(!r?.internal||!strongPassword(password)){alert(passwordHint());return}
  if(!confirm("Đặt lại mật khẩu cho mã tài khoản này?"))return;
  lockUI(true);try{await accountCall({action:"reset",id:r.id,password});status("Đã đặt lại mật khẩu.");alert("Đã đặt lại mật khẩu. Hãy chuyển giao riêng cho người dùng.")}
  catch(e){status(e.message);alert(e.message)}finally{$("resetPassword").value="";lockUI(false)}
 }
 function passwordMarkup(){
- return '<div class="card"><h3>Đổi mật khẩu cá nhân</h3><form onsubmit="changePassword(event)"><label for="oldPass">Mật khẩu hiện tại</label><input id="oldPass" type="password" autocomplete="current-password" required><label for="newPass">Mật khẩu mới (tối thiểu 12 ký tự)</label><input id="newPass" type="password" minlength="12" maxlength="72" autocomplete="new-password" required><label for="newPass2">Nhập lại mật khẩu mới</label><input id="newPass2" type="password" minlength="12" maxlength="72" autocomplete="new-password" required><button type="submit">Đổi mật khẩu</button></form><p><small>Không dùng lại mật khẩu cũ hoặc dùng chung với người khác. Tài khoản nội bộ liên hệ quản trị xã nếu quên mật khẩu.</small></p></div>';
+ const min=ownPasswordMin();
+ return '<div class="card"><h3>Đổi mật khẩu cá nhân</h3><form onsubmit="changePassword(event)"><label for="oldPass">Mật khẩu hiện tại</label><input id="oldPass" type="password" autocomplete="current-password" required><label for="newPass">Mật khẩu mới ('+esc(passwordHint(min))+')</label><input id="newPass" type="password" minlength="'+min+'" maxlength="72" autocomplete="new-password" required><label for="newPass2">Nhập lại mật khẩu mới</label><input id="newPass2" type="password" minlength="'+min+'" maxlength="72" autocomplete="new-password" required><button type="submit">Đổi mật khẩu</button></form><p><small>Không dùng lại mật khẩu cũ hoặc dùng chung với người khác. Tài khoản nội bộ liên hệ quản trị xã nếu quên mật khẩu.</small></p></div>';
 }
 async function changePassword(e){
  e.preventDefault();if(!profile||busy)return;
  const old=$("oldPass").value,next=$("newPass").value,confirmNext=$("newPass2").value;
- if(!strongPassword(next)||next!==confirmNext||old===next){alert("Kiểm tra mật khẩu mới và xác nhận; không dùng mật khẩu cũ.");return}
+ if(!strongPassword(next,ownPasswordMin())||next!==confirmNext||old===next){alert(passwordHint(ownPasswordMin())+" Xác nhận đúng và không dùng mật khẩu cũ.");return}
  lockUI(true);let ok=false;
  try{
   const {data,error}=await supabaseClient.auth.getUser();
