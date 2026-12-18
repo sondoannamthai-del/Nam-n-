@@ -174,7 +174,7 @@ tr:nth-child(odd) td{background:#f7faf8}
 <body>
 <header><div class="brand">
  <div class="brand-name"><div class="brand-mark" aria-hidden="true">XS</div><div><h1>XÓM SỐ</h1><p class="agency">UBND XÃ NAM ĐÀN · TỈNH NGHỆ AN</p></div></div>
- <div class="version">Thử nghiệm 2.7.1</div>
+ <div class="version">Thử nghiệm 2.8</div>
 </div></header>
 <main>
  <p class="notice"><strong>Chỉ dùng dữ liệu giả lập – chưa được phê duyệt lưu dữ liệu dân cư thật.</strong></p>
@@ -195,7 +195,7 @@ const modules=[
 "Đất đai","Biến động dân cư","Nông nghiệp",
 "An sinh xã hội","Giáo dục","Quân sự",
 "Thu chi","Văn hóa","Hạ tầng",
-"An ninh - môi trường","Công việc","Báo cáo","Quản trị tài khoản","Đổi mật khẩu"
+"An ninh - môi trường","Công việc","Báo cáo","Quản trị tài khoản","Đổi mật khẩu","Nhật ký hoạt động"
 ];
 const changeTypes=["Sinh","Chết","Chuyển đến","Chuyển đi","Khác"];
 const agricultureGroups=["Trồng trọt","Chăn nuôi","Thủy sản","Lâm nghiệp","Khác"];
@@ -257,7 +257,7 @@ const taskAdmin=()=>canWrite()&&profile.role==="admin";
 const status=t=>$("status").textContent=t;
 function menuMarkup(){
  const groups=[["Điều hành",["Tổng quan","Công việc","Báo cáo"]],["Dân cư và kinh tế",["Hộ gia đình","Nhân khẩu","Đất đai","Biến động dân cư","Nông nghiệp","Thu chi"]],["Văn hóa và xã hội",["An sinh xã hội","Giáo dục","Văn hóa"]],["Hạ tầng và cộng đồng",["Hạ tầng","An ninh - môi trường","Quân sự"]]];
- groups.push(["Hệ thống",taskAdmin()?["Quản trị tài khoản","Đổi mật khẩu"]:["Đổi mật khẩu"]]);
+ groups.push(["Hệ thống",taskAdmin()?["Quản trị tài khoản","Nhật ký hoạt động","Đổi mật khẩu"]:["Đổi mật khẩu"]]);
  return groups.map(([name,items])=>'<div class="nav-group">'+esc(name)+'</div>'+items.map(m=>`<button data-page="${esc(m)}" onclick="go(${modules.indexOf(m)})" ${m===page?'aria-current="page"':''}>${esc(m)}</button>`).join("")).join("");
 }
 function toggleMenu(open){
@@ -266,7 +266,7 @@ function toggleMenu(open){
  sidebar.classList.toggle("menu-open",next);toggle.setAttribute("aria-expanded",String(next));
 }
 function updateMenu(){document.querySelectorAll("#menu button[data-page]").forEach(b=>{if(b.dataset.page===page)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});}
-function go(i){if(busy||!modules[i]||(modules[i]==="Quản trị tài khoản"&&!taskAdmin()))return;page=modules[i];accountEdit=-1;managedAccounts=null;editId=null;toggleMenu(false);render();if(typeof window!=="undefined")window.scrollTo(0,0);}
+function go(i){if(busy||!modules[i]||(["Quản trị tài khoản","Nhật ký hoạt động"].includes(modules[i])&&!taskAdmin()))return;page=modules[i];accountEdit=-1;managedAccounts=null;editId=null;toggleMenu(false);render();if(typeof window!=="undefined")window.scrollTo(0,0);}
 
 function current(){return db[$("village").value]}
 async function all(table,filter){let rows=[];for(let offset=0;;offset+=500){let q=supabaseClient.from(table).select('*').order('id').range(offset,offset+499);if(filter)q=filter(q);let {data,error}=await q;if(error)throw error;rows.push(...data);if(data.length<500)return rows;}}
@@ -891,6 +891,7 @@ let d=current(),c=$("content");
 if(!d)return;
 updateMenu();
 if(page==="Quản trị tài khoản"){c.innerHTML='<h2 class="page-title">Quản trị tài khoản</h2>'+accountMarkup();return}
+if(page==="Nhật ký hoạt động"){c.innerHTML='<h2 class="page-title">Nhật ký hoạt động</h2>'+auditMarkup();return}
 if(page==="Đổi mật khẩu"){c.innerHTML='<h2 class="page-title">Đổi mật khẩu</h2>'+passwordMarkup();return}
 let title=`<h2 class="page-title">${esc(page)}<span>Xóm ${esc($("village").value)}</span></h2>`;
 if(page==="Tổng quan"){
@@ -1163,7 +1164,7 @@ function loginIdentifier(input){
 const PASSWORD_SYMBOLS="!@#$%^&*()_+-=[]{};'\\:\"|<>?,./`~";
 function strongPassword(p,min=8){return typeof p==="string"&&p.length>=min&&new TextEncoder().encode(p).length<=72&&/[A-Z]/.test(p)&&/[a-z]/.test(p)&&/[0-9]/.test(p)&&[...p].some(c=>PASSWORD_SYMBOLS.includes(c))}
 function ownPasswordMin(){return profile?.role==="admin"?12:8}
-function passwordHint(min=8){return "Tối thiểu "+min+" ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt (tối đa 72 byte)."}
+function passwordHint(min=8){return "Tối thiểu "+min+" ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt."}
 async function accountCall(body){
  const {data,error}=await supabaseClient.functions.invoke("quan-tri-tai-khoan",{body});
  if(error){
@@ -1217,6 +1218,38 @@ async function resetAccount(e){
  lockUI(true);try{await accountCall({action:"reset",id:r.id,password});status("Đã đặt lại mật khẩu.");alert("Đã đặt lại mật khẩu. Hãy chuyển giao riêng cho người dùng.")}
  catch(e){status(e.message);alert(e.message)}finally{$("resetPassword").value="";lockUI(false)}
 }
+
+const auditOps={INSERT:"Thêm mới",UPDATE:"Cập nhật",DELETE:"Xóa"};
+const auditNames=Object.fromEntries(Object.entries(tables).map(([name,table])=>[table,name]));
+function auditMarkup(){
+ if(!taskAdmin())return '<div class="card">Không được cấp quyền xem nhật ký.</div>';
+ return '<div class="card"><form onsubmit="loadAudit(event)"><div class="period-grid"><div><label for="auditVillage">Địa bàn</label><select id="auditVillage"><option value="">Tất cả địa bàn</option>'+villageRows.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.name)+'</option>').join("")+'<option value="unknown">Chưa xác định</option></select></div><div><label for="auditModule">Phân hệ</label><select id="auditModule"><option value="">Tất cả phân hệ</option>'+Object.entries(tables).map(([n,t])=>'<option value="'+esc(t)+'">'+esc(n)+'</option>').join("")+'</select></div><div><label for="auditOp">Thao tác</label><select id="auditOp"><option value="">Tất cả thao tác</option>'+Object.entries(auditOps).map(([k,v])=>'<option value="'+k+'">'+esc(v)+'</option>').join("")+'</select></div><div><label for="auditFrom">Từ ngày</label><input id="auditFrom" type="date"></div><div><label for="auditTo">Đến ngày</label><input id="auditTo" type="date"></div></div><button type="submit">Tải nhật ký</button></form><p><small>Ghi nhận thêm, cập nhật, xóa tại 13 phân hệ kể từ khi cài đặt. Không lưu nội dung hồ sơ cũ hoặc mới, mật khẩu, hay lịch sử đăng nhập. Chỉ quản trị xã đang hoạt động được xem.</small></p></div><div class="card" id="auditResult" aria-live="polite"><p class="dash-empty">Bấm Tải nhật ký để xem dữ liệu máy chủ.</p></div>';
+}
+function auditResults(rows){
+ if(!rows.length)return '<p class="dash-empty">Không có bản ghi phù hợp kể từ khi cài đặt nhật ký.</p>';
+ const labels=rows.slice(0,100).map(r=>{
+ const when=new Date(r.occurred_at).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"});
+ return '<tr><td>'+esc(when)+'</td><td>'+esc(r.actor_name||"Không xác định / hệ thống")+'<br><small>'+esc(rolesVN[r.actor_role]||"")+(r.actor_id?' · '+esc(r.actor_id):'')+'</small></td><td>'+esc(r.village_name||"Chưa xác định")+'</td><td>'+esc(auditNames[r.source_table]||r.source_table)+'</td><td>'+esc(auditOps[r.operation]||r.operation)+'</td><td>'+esc(r.record_id)+'</td></tr>';
+ }).join("");
+ return '<p><strong>'+Math.min(rows.length,100)+' bản ghi</strong>'+(rows.length>100?' · Hiển thị 100 bản ghi mới nhất, thu hẹp bộ lọc để xem thêm.':'')+'</p><div class="scroll"><table><thead><tr><th>Thời gian (VN)</th><th>Người thực hiện</th><th>Địa bàn</th><th>Phân hệ</th><th>Thao tác</th><th>ID bản ghi</th></tr></thead><tbody>'+labels+'</tbody></table></div>';
+}
+async function loadAudit(e){
+ e.preventDefault();if(!taskAdmin()||busy||page!=="Nhật ký hoạt động")return;
+ const v=$("auditVillage").value,m=$("auditModule").value,o=$("auditOp").value,f=$("auditFrom").value,t=$("auditTo").value;
+ if(f&&t&&f>t){$("auditResult").textContent="Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.";return}
+ lockUI(true);$("auditResult").textContent="Đang tải nhật ký...";
+ try{
+  let q=supabaseClient.from("xomso_audit_log").select("occurred_at,actor_id,actor_name,actor_role,village_id,village_name,source_table,operation,record_id").order("occurred_at",{ascending:false}).order("id",{ascending:false}).limit(101);
+  if(v==="unknown")q=q.is("village_id",null);else if(v&&villageRows.some(r=>String(r.id)===v))q=q.eq("village_id",v);
+  if(m&&Object.hasOwn(auditNames,m))q=q.eq("source_table",m);
+  if(o&&Object.hasOwn(auditOps,o))q=q.eq("operation",o);
+  if(f)q=q.gte("occurred_at",f+"T00:00:00+07:00");
+  if(t)q=q.lte("occurred_at",t+"T23:59:59.999999+07:00");
+  const {data,error}=await q;if(error)throw error;
+  $("auditResult").innerHTML=auditResults(data||[]);
+ }catch(err){$("auditResult").textContent="Không tải được nhật ký. Kiểm tra cài đặt cơ sở dữ liệu và quyền truy cập."}finally{lockUI(false)}
+}
+
 function passwordMarkup(){
  const min=ownPasswordMin();
  return '<div class="card"><h3>Đổi mật khẩu cá nhân</h3><form onsubmit="changePassword(event)"><label for="oldPass">Mật khẩu hiện tại</label><input id="oldPass" type="password" autocomplete="current-password" required><label for="newPass">Mật khẩu mới ('+esc(passwordHint(min))+')</label><input id="newPass" type="password" minlength="'+min+'" maxlength="72" autocomplete="new-password" required><label for="newPass2">Nhập lại mật khẩu mới</label><input id="newPass2" type="password" minlength="'+min+'" maxlength="72" autocomplete="new-password" required><button type="submit">Đổi mật khẩu</button></form><p><small>Không dùng lại mật khẩu cũ hoặc dùng chung với người khác. Tài khoản nội bộ liên hệ quản trị xã nếu quên mật khẩu.</small></p></div>';
